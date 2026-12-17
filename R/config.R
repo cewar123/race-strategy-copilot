@@ -1,0 +1,66 @@
+# Parámetros por defecto del proyecto en un único sitio.
+#
+# La app, el núcleo y el informe leen de aquí: así no hay copias del mismo
+# número repartidas por varios archivos que acaben divergiendo. Los valores
+# del bloque `params` del .qmd deben reflejar este archivo (Quarto necesita
+# los literales en el YAML para poder renderizar desde la línea de comandos).
+#
+# Importante: config.R se carga ANTES que el resto del núcleo (ver
+# cargar_nucleo.R), porque las funciones usan `CFG$...` como valor por defecto.
+
+parametros_default <- function() {
+  list(
+    # Coche y combustible
+    capacidad_l = 100,
+    consumo_l_vuelta = 1.8,
+    peso_auto_piloto_kg = 1200,
+    densidad_gasolina_kg_l = 0.74,
+    exponente_peso = 0.30,
+    max_consumo_l_vuelta = 50,      # descarta consumos imposibles al estimar
+
+    # Paradas y estrategia
+    perdida_parada_s = 25,
+    perdida_parada_sc_s = 12,
+    reserva_l = 0,
+    tiempo_extra_parada_s = 0,
+    max_paradas_plan = 6,          # slider «Tu plan de paradas»
+    max_paradas_busqueda = 4,      # buscador automático
+    escenarios_base = 1:3,         # escenarios equilibrados de la comparativa
+
+    # Safety Car
+    sc_cada_n_vueltas = 100,
+    sc_duracion_media_vueltas = 3,
+    sc_penalizacion_s_por_vuelta = 15,
+    sc_factor_consumo = 0.6,
+
+    # Simulación
+    n_sim = 1000,
+    semilla = 42,
+    n_sim_opciones = c(500, 1000, 3000),
+
+    # Compuestos (supuestos editables, no datos de fabricante)
+    delta_blando_medio_s = 0.4,
+    delta_blando_duro_s = 1.2,
+    factor_degradacion_blando = 1.4,
+    factor_degradacion_duro = 0.65,
+    cliff_blando_vueltas = 18,
+    cliff_medio_vueltas = 28,
+    cliff_duro_vueltas = 40,
+    salto_cliff_blando_s = 1.2,
+    salto_cliff_medio_s = 1.0,
+    salto_cliff_duro_s = 0.8,
+    degradacion_cliff_blando_s_vuelta = 0.35,
+    degradacion_cliff_medio_s_vuelta = 0.25,
+    degradacion_cliff_duro_s_vuelta = 0.15,
+
+    # Neumáticos / ingesta
+    min_obs_regresion = 10,
+    max_vueltas_curva = 60
+  )
+}
+
+CFG <- parametros_default()
+
+# Umbral de plausibilidad para detectar tiempos en milisegundos al ingerir.
+# Una vuelta de más de una hora es imposible: por encima, asumimos ms.
+CFG_UMBRAL_MS_S <- 3600

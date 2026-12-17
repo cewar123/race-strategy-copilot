@@ -1,19 +1,24 @@
-# Consumo, stint planner y cálculo de paradas (MVP-BRIEF §5-6).
+# Consumo, trayectoria de combustible y modelo de tiempo de vuelta
+# (MVP-BRIEF §5-6). La trayectoria vive en UN solo sitio
+# (`niveles_combustible`) y la usan el plan determinista, el resumen del
+# plan y la simulación: así las tres no pueden divergir.
 
 # Consumos por vuelta desde `combustible_l` al inicio de cada vuelta.
-# Excluye saltos de repostaje (consumo <= 0) y vueltas no consecutivas.
+# Excluye saltos de repostaje (consumo <= 0), vueltas no consecutivas y,
+# si hay `flag`, las vueltas que no son verdes.
 consumos_por_vuelta <- function(df) {
   if (!"combustible_l" %in% names(df)) return(numeric(0))
   consumos <- numeric(0)
   for (idx in split(seq_len(nrow(df)), list(df$carrera_id, df$coche), drop = TRUE)) {
     d <- df[idx, , drop = FALSE]
     d <- d[!is.na(d$combustible_l), , drop = FALSE]
+    if ("flag" %in% names(d)) d <- d[es_vuelta_verde(d$flag), , drop = FALSE]
     if (nrow(d) < 2) next
     consecutivas <- diff(d$vuelta) == 1
     consumo <- -diff(d$combustible_l)
     consumos <- c(consumos, consumo[consecutivas])
   }
-  consumos <- consumos[consumos > 0 & consumos <= 50]
+  consumos <- consumos[consumos > 0 & consumos <= CFG$max_consumo_l_vuelta]
   consumos
 }
 
@@ -32,18 +37,96 @@ estimar_desvio_consumo_l_vuelta <- function(df) {
 }
 
 # Vueltas tras las que parar para repartir la carrera en stints equilibrados.
+# Se recorta a `vueltas_totales - 1` paradas: pedir más que eso generaría
+# paradas en la vuelta 0 o en la meta (bug que existía con carreras cortas).
 paradas_equilibradas <- function(vueltas_totales, n_paradas) {
+  vueltas_totales <- as.integer(vueltas_totales)
+  n_paradas <- as.integer(n_paradas)
+  if (length(vueltas_totales) != 1 || is.na(vueltas_totales) || vueltas_totales < 1 ||
+      length(n_paradas) != 1 || is.na(n_paradas) || n_paradas < 1) {
+    return(integer(0))
+  }
+  n_paradas <- min(n_paradas, vueltas_totales - 1L)
   if (n_paradas < 1) return(integer(0))
   cortes <- round(seq(0, vueltas_totales, length.out = n_paradas + 2))
-  unique(cortes[-c(1, length(cortes))])
+  paradas <- unique(cortes[-c(1, length(cortes))])
+  paradas <- paradas[paradas >= 1 & paradas <= vueltas_totales - 1]
+  as.integer(paradas)
 }
 
-# Tabla de escenarios 1-3 paradas. `factible` exige que el stint más
+# Núcleo de la trayectoria: nivel de combustible al INICIO de cada vuelta
+# (posiciones 1..N) y al cruzar la meta (posición N+1).
+#
+# - `consumo`: escalar (plan determinista) o vector por vuelta (simulación).
+# - `factor_consumo`: multiplicador por vuelta (p. ej. bajo Safety Car).
+# - `repostajes_l`: litros añadidos en cada parada; NULL = llenar el tanque.
+# - No se acota a cero: un valor negativo es la señal de plan inviable.
+niveles_combustible <- function(vueltas_totales, capacidad_l, consumo,
+                                paradas = integer(0), repostajes_l = NULL,
+                                factor_consumo = NULL) {
+  vueltas_totales <- as.integer(vueltas_totales)
+  if (vueltas_totales < 1) stop("`vueltas_totales` debe ser >= 1.")
+  paradas <- as.integer(paradas)
+  if (!is.null(repostajes_l) && length(repostajes_l) != length(paradas)) {
+    stop("`repostajes_l` debe traer un valor por parada.")
+  }
+  consumo <- rep_len(as.numeric(consumo), vueltas_totales)
+  factor_consumo <- if (is.null(factor_consumo)) {
+    rep(1, vueltas_totales)
+  } else {
+    rep_len(as.numeric(factor_consumo), vueltas_totales)
+  }
+  indice_parada <- match(seq_len(vueltas_totales), paradas)
+  niveles <- numeric(vueltas_totales + 1)
+  nivel <- as.numeric(capacidad_l)
+  for (v in seq_len(vueltas_totales)) {
+    niveles[v] <- nivel
+    nivel <- nivel - consumo[v] * factor_consumo[v]
+    i <- indice_parada[v]
+    if (!is.na(i) && v < vueltas_totales) {
+      nivel <- if (is.null(repostajes_l)) {
+        capacidad_l
+      } else {
+        min(capacidad_l, nivel + repostajes_l[i])
+      }
+    }
+  }
+  niveles[vueltas_totales + 1] <- nivel
+  niveles
+}
+
+# Tabla de combustible al inicio de cada vuelta (misma semántica que la
+# columna `combustible_l` del CSV), más una fila final con el resto.
+combustible_restante_por_vuelta <- function(vueltas_totales, capacidad_l,
+                                            consumo_l_vuelta, paradas,
+                                            repostajes_l = NULL,
+                                            factor_consumo = NULL) {
+  niveles <- niveles_combustible(vueltas_totales, capacidad_l, consumo_l_vuelta,
+                                 paradas, repostajes_l, factor_consumo)
+  data.frame(
+    vuelta = seq_len(vueltas_totales + 1),
+    combustible_l = niveles,
+    es_parada = (seq_len(vueltas_totales + 1) - 1L) %in% paradas
+  )
+}
+
+# Vuelta dentro del stint para cada vuelta de carrera (1, 2, ... y reinicia
+# tras cada parada). Una parada «tras la vuelta p» abre el stint en p + 1.
+vueltas_por_stint <- function(vueltas_totales, paradas = integer(0)) {
+  vueltas_totales <- as.integer(vueltas_totales)
+  cortes <- c(0L, sort(unique(as.integer(paradas))))
+  v <- seq_len(vueltas_totales)
+  idx <- findInterval(v - 1L, cortes)
+  v - cortes[idx]
+}
+
+# Tabla de escenarios equilibrados. `factible` exige que el stint más
 # largo quepa en el tanque (con la reserva indicada), escenario medio.
 escenarios_paradas <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
-                               perdida_parada_s = 25, reserva_l = 0,
-                               tiempo_extra_parada_s = 0,
-                               n_paradas = 1:3) {
+                               perdida_parada_s = CFG$perdida_parada_s,
+                               reserva_l = CFG$reserva_l,
+                               tiempo_extra_parada_s = CFG$tiempo_extra_parada_s,
+                               n_paradas = CFG$escenarios_base) {
   if (vueltas_totales < 1 || capacidad_l <= 0 || consumo_l_vuelta <= 0) {
     stop("`vueltas_totales`, `capacidad_l` y `consumo_l_vuelta` deben ser positivos.")
   }
@@ -52,12 +135,12 @@ escenarios_paradas <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     largos <- diff(c(0, paradas, vueltas_totales))
     combustible_stint <- largos * consumo_l_vuelta
     data.frame(
-      n_paradas = np,
+      n_paradas = length(paradas),
       vueltas_por_stint_max = max(largos),
       combustible_por_stint_max_l = max(combustible_stint),
       combustible_total_l = vueltas_totales * consumo_l_vuelta,
       factible = max(combustible_stint) <= (capacidad_l - reserva_l),
-      tiempo_perdido_paradas_s = np * (perdida_parada_s + tiempo_extra_parada_s),
+      tiempo_perdido_paradas_s = length(paradas) * (perdida_parada_s + tiempo_extra_parada_s),
       paradas_en_vuelta = paste(paradas, collapse = ", "),
       stringsAsFactors = FALSE
     )
@@ -65,40 +148,13 @@ escenarios_paradas <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
   do.call(rbind, filas)
 }
 
-# Combustible al INICIO de cada vuelta (misma semántica que la columna
-# `combustible_l` del CSV), más una fila final `vueltas_totales + 1` con el
-# resto al terminar la carrera. No se acota a cero: si el plan es inviable,
-# el valor negativo es la señal (criterio MVP-BRIEF §6).
-combustible_restante_por_vuelta <- function(vueltas_totales, capacidad_l,
-                                            consumo_l_vuelta, paradas,
-                                            repostajes_l = NULL) {
-  restante <- numeric(vueltas_totales + 1)
-  nivel <- capacidad_l
-  for (v in seq_len(vueltas_totales)) {
-    restante[v] <- nivel
-    nivel <- nivel - consumo_l_vuelta
-    if (v %in% paradas && v < vueltas_totales) {
-      if (is.null(repostajes_l)) {
-        nivel <- capacidad_l
-      } else {
-        nivel <- min(capacidad_l, nivel + repostajes_l[match(v, paradas)])
-      }
-    }
-  }
-  restante[vueltas_totales + 1] <- nivel
-  data.frame(
-    vuelta = seq_len(vueltas_totales + 1),
-    combustible_l = restante,
-    es_parada = (seq_len(vueltas_totales + 1) - 1L) %in% paradas
-  )
-}
-
 # Tiempo de vuelta del modelo peso+neumáticos para una masa y un punto del
 # stint: `tiempo_optimo_s` es la vuelta con goma nueva y combustible de
 # referencia (`reserva_l`); la masa manda vía exponente (0.3 ≈ regla empírica).
 tiempo_vuelta_modelo <- function(combustible_l, vueltas_stint, peso_auto_piloto_kg,
-                                 densidad_gasolina_kg_l = 0.74, exponente_peso = 0.30,
-                                 reserva_l = 0, tiempo_optimo_s,
+                                 densidad_gasolina_kg_l = CFG$densidad_gasolina_kg_l,
+                                 exponente_peso = CFG$exponente_peso,
+                                 reserva_l = CFG$reserva_l, tiempo_optimo_s,
                                  degradacion_s_vuelta = 0,
                                  offset_compuesto_s = 0,
                                  vuelta_cliff = Inf, salto_cliff_s = 0,
@@ -122,31 +178,44 @@ tiempo_vuelta_modelo <- function(combustible_l, vueltas_stint, peso_auto_piloto_
 # Tiempo total determinista (sin aleatoriedad ni SC) de un plan, para comparar
 # estrategias por cronómetro: suma del modelo por vuelta + pérdidas de parada.
 # Si `tiempo_optimo_s` es NA se usa `tiempo_base_s` constante (+ degradación).
+# `trayectoria` (opcional) evita recalcular el combustible si ya se tiene
+# (p. ej. desde `resumir_plan()`).
 tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
                               paradas, repostajes_l = NULL, modo_repostaje = NULL,
-                              reserva_l = 0, perdida_parada_s = 25,
-                              tiempo_extra_parada_s = 0,
+                              reserva_l = CFG$reserva_l,
+                              perdida_parada_s = CFG$perdida_parada_s,
+                              tiempo_extra_parada_s = CFG$tiempo_extra_parada_s,
                               tiempo_optimo_s = NA_real_, tiempo_base_s = NA_real_,
                               peso_auto_piloto_kg = NA_real_,
-                              densidad_gasolina_kg_l = 0.74, exponente_peso = 0.30,
-                              degradacion_s_vuelta = 0, compuestos = NULL) {
-  if (is.null(modo_repostaje)) {
-    modo_repostaje <- if (!is.null(repostajes_l)) "manual" else "lleno"
-  }
-  modo_repostaje <- match.arg(modo_repostaje, c("lleno", "justo", "manual"))
+                              densidad_gasolina_kg_l = CFG$densidad_gasolina_kg_l,
+                              exponente_peso = CFG$exponente_peso,
+                              degradacion_s_vuelta = 0, compuestos = NULL,
+                              trayectoria = NULL) {
   paradas <- validar_paradas(paradas, vueltas_totales)
-  if (modo_repostaje != "manual") {
-    repostajes_l <- repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
-                                         consumo_l_vuelta, reserva_l, modo_repostaje)
+  if (is.null(trayectoria)) {
+    if (is.null(modo_repostaje)) {
+      modo_repostaje <- if (!is.null(repostajes_l)) "manual" else "lleno"
+    }
+    modo_repostaje <- match.arg(modo_repostaje, c("lleno", "justo", "manual"))
+    if (modo_repostaje != "manual") {
+      repostajes_l <- repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
+                                           consumo_l_vuelta, reserva_l, modo_repostaje)
+    }
+    tray <- combustible_restante_por_vuelta(vueltas_totales, capacidad_l,
+                                           consumo_l_vuelta, paradas, repostajes_l)
+  } else {
+    if (!all(c("vuelta", "combustible_l") %in% names(trayectoria))) {
+      stop("`trayectoria` debe traer columnas 'vuelta' y 'combustible_l'.")
+    }
+    tray <- trayectoria[trayectoria$vuelta <= vueltas_totales,
+                        c("vuelta", "combustible_l"), drop = FALSE]
+    if (nrow(tray) != vueltas_totales) {
+      stop("`trayectoria` no cubre todas las vueltas de la carrera.")
+    }
   }
-  tray <- combustible_restante_por_vuelta(vueltas_totales, capacidad_l,
-                                          consumo_l_vuelta, paradas, repostajes_l)
   tray <- tray[tray$vuelta <= vueltas_totales, , drop = FALSE]
-  ultimo_corte <- c(0L, paradas)
-  tray$vueltas_stint <- tray$vuelta - vapply(
-    tray$vuelta,
-    function(v) as.integer(max(ultimo_corte[ultimo_corte < v])), integer(1)
-  )
+  tray$vueltas_stint <- vueltas_por_stint(vueltas_totales, paradas)
+
   # Parámetros de compuesto por vuelta (un compuesto por stint si se dan).
   stint_id <- cumsum(c(TRUE, tray$vueltas_stint[-1] == 1))
   if (!is.null(compuestos)) {
@@ -179,7 +248,7 @@ tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     base <- if (is.na(tiempo_base_s)) 0 else tiempo_base_s
     tray$tiempo_vuelta_s <- tiempo_vuelta_modelo(
       tray$combustible_l, tray$vueltas_stint,
-      ifelse(is.na(peso_auto_piloto_kg), 1200, peso_auto_piloto_kg),
+      ifelse(is.na(peso_auto_piloto_kg), CFG$peso_auto_piloto_kg, peso_auto_piloto_kg),
       densidad_gasolina_kg_l, 0, reserva_l,
       base, deg_v, offset_v, cliff_v, salto_v, deg_cliff_v
     )
@@ -211,7 +280,7 @@ validar_paradas <- function(paradas, vueltas_totales) {
 # necesita el siguiente stint (+ reserva), para llegar casi en vacío a la
 # siguiente parada/meta y no cargar combustible muerto toda la carrera.
 repostajes_para_plan <- function(paradas, vueltas_totales, capacidad_l,
-                                 consumo_l_vuelta, reserva_l = 0,
+                                 consumo_l_vuelta, reserva_l = CFG$reserva_l,
                                  modo = c("lleno", "justo")) {
   modo <- match.arg(modo)
   paradas <- validar_paradas(paradas, vueltas_totales)
@@ -231,74 +300,4 @@ repostajes_para_plan <- function(paradas, vueltas_totales, capacidad_l,
     nivel <- llegada + cargas[i]
   }
   cargas
-}
-
-# Detalle de un plan personalizado (paradas y repostajes a elegir por el
-# usuario): segmentos del stint, factibilidad con reserva y trayectoria.
-# `modo_repostaje`: "lleno", "justo" o "manual" (con `repostajes_l` =
-# litros AÑADIDOS en cada parada).
-resumir_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
-                         paradas, repostajes_l = NULL, reserva_l = 0,
-                         perdida_parada_s = 25, tiempo_extra_parada_s = 0,
-                         modo_repostaje = NULL) {
-  if (is.null(modo_repostaje)) {
-    modo_repostaje <- if (!is.null(repostajes_l)) "manual" else "lleno"
-  }
-  modo_repostaje <- match.arg(modo_repostaje, c("lleno", "justo", "manual"))
-  paradas <- validar_paradas(paradas, vueltas_totales)
-  if (modo_repostaje == "manual") {
-    if (is.null(repostajes_l) || length(repostajes_l) != length(paradas) ||
-        any(is.na(repostajes_l)) || any(repostajes_l < 0)) {
-      stop("`repostajes_l` debe traer un valor >= 0 por parada.")
-    }
-  } else {
-    repostajes_l <- repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
-                                         consumo_l_vuelta, reserva_l, modo_repostaje)
-  }
-  trayectoria <- combustible_restante_por_vuelta(
-    vueltas_totales, capacidad_l, consumo_l_vuelta, paradas, repostajes_l
-  )
-  cortes <- c(0, paradas, vueltas_totales)
-  largos <- diff(cortes)
-  consumo_stints <- largos * consumo_l_vuelta
-
-  # Litros realmente cargados en cada parada según la trayectoria.
-  cargas <- if (length(paradas) == 0) numeric(0) else vapply(paradas, function(p) {
-    trayectoria$combustible_l[trayectoria$vuelta == p + 1L] -
-      (trayectoria$combustible_l[trayectoria$vuelta == p] - consumo_l_vuelta)
-  }, numeric(1))
-  excede_capacidad <- !is.null(repostajes_l) && any(
-    (trayectoria$combustible_l[match(paradas, trayectoria$vuelta)] -
-       consumo_l_vuelta + repostajes_l) > capacidad_l + 1e-9
-  )
-
-  resumen <- data.frame(
-    n_paradas = length(paradas),
-    vueltas_por_stint_max = max(largos),
-    combustible_por_stint_max_l = max(consumo_stints),
-    combustible_total_l = vueltas_totales * consumo_l_vuelta,
-    # Factible = combustible suficiente con la reserva. Que una carga
-    # manual supere el hueco del tanque solo se avisa (se llena hasta
-    # arriba), igual que hace la simulación al recortar la carga.
-    factible = min(trayectoria$combustible_l) >= reserva_l,
-    excede_capacidad = excede_capacidad,
-    combustible_minimo_l = min(trayectoria$combustible_l),
-    tiempo_perdido_paradas_s = length(paradas) *
-      (perdida_parada_s + tiempo_extra_parada_s),
-    paradas_en_vuelta = paste(paradas, collapse = ", "),
-    escenario = "Personalizado",
-    stringsAsFactors = FALSE
-  )
-  list(
-    resumen = resumen,
-    segmentos = data.frame(
-      stint = seq_along(largos),
-      vueltas = largos,
-      consumo_l = consumo_stints,
-      stringsAsFactors = FALSE
-    ),
-    trayectoria = trayectoria,
-    paradas = paradas,
-    repostajes_l = repostajes_l
-  )
 }

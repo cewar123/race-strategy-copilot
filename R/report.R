@@ -1,27 +1,47 @@
-# Resumen de carrera y render del informe con Quarto (MVP-BRIEF §5).
+# Resumen de carrera, formato de tiempos y render del informe con Quarto
+# (MVP-BRIEF §5).
+
+# m:ss con redondeo ANTES de descomponer: antes 119.6 s se mostraba como
+# "1:60" en lugar de "2:00".
+formatear_tiempo <- function(s) {
+  s <- as.numeric(s)
+  salida <- rep("s/d", length(s))
+  ok <- is.finite(s)
+  total <- round(pmax(s[ok], 0))
+  salida[ok] <- sprintf("%d:%02d", total %/% 60, total %% 60)
+  salida
+}
+
+formatear_pct <- function(x) ifelse(is.na(x), "s/d", sprintf("%.1f %%", 100 * x))
 
 resumen_carrera <- function(df) {
   por_coche <- split(seq_len(nrow(df)), list(df$carrera_id, df$coche), drop = TRUE)
   tiempo_total <- vapply(por_coche, function(idx) {
-    max(df$tiempo_acumulado_s[idx], na.rm = TRUE)
+    t <- df$tiempo_acumulado_s[idx]
+    t <- t[!is.na(t)]
+    if (length(t) == 0) NA_real_ else max(t)
   }, numeric(1))
 
   list(
     n_vueltas = nrow(df),
     n_coches = length(unique(df$coche)),
+    n_carreras = length(unique(df$carrera_id)),
     carreras = unique(df$carrera_id),
+    coches = unique(df$coche),
     tiempo_total_s = tiempo_total,
-    mejor_vuelta_s = min(df$tiempo_vuelta_s),
+    mejor_vuelta_s = min(df$tiempo_vuelta_s, na.rm = TRUE),
     vuelta_rapida = df$vuelta[which.min(df$tiempo_vuelta_s)],
     consumo_estimado_l_vuelta = estimar_consumo_l_vuelta(df),
     temperatura_media_c = if ("temperatura_pista" %in% names(df)) {
       mean(df$temperatura_pista, na.rm = TRUE)
     } else NA_real_,
-    vueltas_sc = if ("flag" %in% names(df)) sum(tolower(df$flag) %in% c("sc", "vsc"), na.rm = TRUE) else 0L
+    vueltas_sc = if ("flag" %in% names(df)) sum(!es_vuelta_verde(df$flag), na.rm = TRUE) else 0L
   )
 }
 
-# Renderiza el .qmd a PDF. `parametros` se pasa tal cual a Quarto (-P clave=valor).
+# Renderiza el .qmd a PDF. Los argumentos con espacios van entrecomillados:
+# system2() solo entrecomilla `command`, no `args`, y la ruta del repo los
+# tiene ("proyectos de carreras").
 render_informe_pdf <- function(qmd = "reports/informe-post-carrera.qmd",
                                parametros = list(), salida = NULL) {
   if (Sys.which("quarto") == "") {
@@ -29,12 +49,11 @@ render_informe_pdf <- function(qmd = "reports/informe-post-carrera.qmd",
   }
   if (!file.exists(qmd)) stop(sprintf("No existe el informe: %s", qmd))
 
-  # system2() entrecomilla solo los args con espacios (la ruta del repo los tiene).
-  args <- c("render", qmd, "--to", "pdf")
+  args <- c("render", shQuote(qmd), "--to", "pdf")
   for (nm in names(parametros)) {
-    args <- c(args, "-P", sprintf("%s=%s", nm, parametros[[nm]]))
+    args <- c(args, "-P", shQuote(sprintf("%s=%s", nm, parametros[[nm]])))
   }
-  if (!is.null(salida)) args <- c(args, "-o", salida)
+  if (!is.null(salida)) args <- c(args, "-o", shQuote(salida))
 
   estado <- system2("quarto", args, stdout = TRUE, stderr = TRUE)
   codigo <- attr(estado, "status")
@@ -43,4 +62,23 @@ render_informe_pdf <- function(qmd = "reports/informe-post-carrera.qmd",
   }
   if (!is.null(salida)) return(salida)
   sub("\\.qmd$", ".pdf", qmd)
+}
+
+# Lanza el render en segundo plano (callr) para no bloquear la sesión Shiny.
+# Devuelve el proceso (con $is_alive(), $get_exit_status(), $get_result()) o
+# NULL si callr no está disponible (en ese caso renderiza en primer plano).
+iniciar_informe_pdf <- function(raiz, qmd, parametros, salida) {
+  if (!requireNamespace("callr", quietly = TRUE)) {
+    render_informe_pdf(qmd, parametros = parametros, salida = salida)
+    return(NULL)
+  }
+  callr::r_bg(
+    function(raiz, qmd, parametros, salida) {
+      source(file.path(raiz, "R", "cargar_nucleo.R"), encoding = "UTF-8")
+      cargar_nucleo(raiz)
+      render_informe_pdf(qmd, parametros = parametros, salida = salida)
+    },
+    args = list(raiz = raiz, qmd = qmd, parametros = parametros, salida = salida),
+    supervise = TRUE
+  )
 }

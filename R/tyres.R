@@ -1,18 +1,22 @@
 # Degradación de neumáticos por regresión (MVP-BRIEF §5).
 # `tiempo_vuelta_s ~ vueltas_stint + temperatura + combustible`, usando solo
-# los predictores disponibles. Las vueltas bajo SC/VSC se excluyen si hay flag.
+# los predictores disponibles. Se excluyen las vueltas que no son verdes
+# (SC/VSC/bandera roja) cuando existe la columna `flag`.
 
 preparar_datos_neumaticos <- function(df) {
   if (!"vueltas_stint" %in% names(df)) df <- agregar_vueltas_stint(df)
-  datos <- df[!is.na(df$tiempo_vuelta_s) & !is.na(df$vueltas_stint), , drop = FALSE]
+  datos <- df[!is.na(df$tiempo_vuelta_s) & !is.na(df$vueltas_stint) &
+                df$tiempo_vuelta_s > 0, , drop = FALSE]
   if ("flag" %in% names(datos)) {
-    es_green <- is.na(datos$flag) | tolower(datos$flag) == "green"
-    if (any(es_green)) datos <- datos[es_green, , drop = FALSE]
+    # Excluye solo lo que NO es verde: un vocabulario desconocido en `flag`
+    # no debe borrar todas las vueltas (antes, si no había ninguna "green",
+    # se colaban las de SC).
+    datos <- datos[es_vuelta_verde(datos$flag), , drop = FALSE]
   }
   datos
 }
 
-ajustar_degradacion <- function(df, min_obs = 10) {
+ajustar_degradacion <- function(df, min_obs = CFG$min_obs_regresion) {
   datos <- preparar_datos_neumaticos(df)
   predictoras <- "vueltas_stint"
   for (col in c("temperatura_pista", "combustible_l")) {
@@ -60,7 +64,7 @@ predecir_curva_degradacion <- function(ajuste, vueltas_stint = 1:40) {
 
 # Primera vuelta del stint en la que el tiempo predicho supera al de la
 # vuelta 1 en `umbral_s` segundos. NA_integer_ si no ocurre en el rango.
-vuelta_caida_rendimiento <- function(ajuste, umbral_s = 1, max_vueltas = 60) {
+vuelta_caida_rendimiento <- function(ajuste, umbral_s = 1, max_vueltas = CFG$max_vueltas_curva) {
   curva <- predecir_curva_degradacion(ajuste, seq_len(max_vueltas))
   if (all(is.na(curva$tiempo_predicho_s))) return(NA_integer_)
   sobre <- which(curva$tiempo_predicho_s - curva$tiempo_predicho_s[1] >= umbral_s)

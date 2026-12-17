@@ -224,6 +224,45 @@ test_that("buscador: un delta blando-duro grande penaliza al duro", {
   expect_lt(cerca$total_s[1], lejos$total_s[1])
 })
 
+test_that("la simulación no altera el RNG global", {
+  set.seed(99)
+  esperado <- stats::runif(1)
+  set.seed(99)
+  simular_escenario_mc(vueltas_totales = 20, capacidad_l = 100,
+                       consumo_medio_l_vuelta = 1, consumo_sd_l_vuelta = 0.1,
+                       n_sim = 5, semilla = 7)
+  expect_equal(stats::runif(1), esperado)
+})
+
+test_that("los tiempos se resumen solo sobre las simulaciones que acaban", {
+  res <- simular_escenario_mc(vueltas_totales = 60, capacidad_l = 40,
+                              consumo_medio_l_vuelta = 1.75,
+                              consumo_sd_l_vuelta = 0, n_paradas = 1,
+                              n_sim = 20, semilla = 1)
+  expect_lt(res$prob_acabar, 0.05)
+  expect_true(is.na(res$tiempo_total_mediana_s))
+})
+
+test_that("devuelve muestras y un IC coherente cuando se pide", {
+  det <- simular_escenario_mc(vueltas_totales = 60, capacidad_l = 100,
+                              consumo_medio_l_vuelta = 1.75,
+                              consumo_sd_l_vuelta = 0.09, n_paradas = 1,
+                              n_sim = 50, semilla = 3, devolver_muestras = TRUE)
+  expect_type(det, "list")
+  expect_equal(nrow(det$muestras), 50)
+  expect_true(det$resumen$prob_acabar_ic_inf <= det$resumen$prob_acabar)
+  expect_true(det$resumen$prob_acabar <= det$resumen$prob_acabar_ic_sup)
+})
+
+test_that("el buscador devuelve una tabla vacía con las columnas correctas", {
+  # Con 1 vuelta no hay ninguna parada válida y el tanque no llega.
+  rec <- buscar_estrategia_optima(vueltas_totales = 1, capacidad_l = 1,
+                                  consumo_l_vuelta = 10, compuestos_disponibles = "medio",
+                                  max_paradas = 2)
+  expect_equal(nrow(rec), 0)
+  expect_true(all(c("n_paradas", "total_s") %in% names(rec)))
+})
+
 test_that("tiempo extra por parada se suma en la simulación", {
   res <- simular_escenario_mc(
     vueltas_totales = 60, capacidad_l = 100,

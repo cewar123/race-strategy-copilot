@@ -22,6 +22,26 @@ test_that("regresión con muy pocos datos devuelve mensaje, no error", {
   expect_true(is.na(vuelta_caida_rendimiento(ajuste)))
 })
 
+test_that("las vueltas bajo SC/VSC se excluyen de la regresión", {
+  df <- data.frame(
+    carrera_id = "c1", coche = "07", vuelta = 1:6,
+    tiempo_vuelta_s = 90, flag = c("green", "SC", "VSC", "green", NA, "red"),
+    stringsAsFactors = FALSE
+  )
+  out <- preparar_datos_neumaticos(normalizar_vueltas(df))
+  expect_equal(out$vuelta, c(1, 4, 5))
+})
+
+test_that("un vocabulario de flag desconocido no borra todas las vueltas", {
+  df <- data.frame(
+    carrera_id = "c1", coche = "07", vuelta = 1:4,
+    tiempo_vuelta_s = 90, flag = c("1", "2", "1", "2"),
+    stringsAsFactors = FALSE
+  )
+  out <- preparar_datos_neumaticos(normalizar_vueltas(df))
+  expect_equal(nrow(out), 4)
+})
+
 test_that("vuelta_caida_rendimiento encuentra la caída de +1 s", {
   set.seed(2)
   df <- data.frame(

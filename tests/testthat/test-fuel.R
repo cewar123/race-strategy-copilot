@@ -121,3 +121,28 @@ test_that("plan personalizado: paradas inválidas fallan con mensaje claro", {
   expect_error(resumir_plan(60, 100, 1.75, paradas = 20, repostajes_l = c(1, 2)),
                "por parada")
 })
+
+test_that("paradas_equilibradas nunca sale fuera de la carrera", {
+  # Regresión: con carreras cortas devolvía 0 y `vueltas_totales`.
+  expect_equal(paradas_equilibradas(2, 6), 1L)
+  expect_equal(paradas_equilibradas(5, 4), 1:4)
+  expect_equal(paradas_equilibradas(60, 0), integer(0))
+  expect_equal(paradas_equilibradas(1, 3), integer(0))
+  p <- paradas_equilibradas(60, 6)
+  expect_length(p, 6)
+  expect_true(all(p >= 1 & p <= 59))
+  esc <- escenarios_paradas(2, capacidad_l = 100, consumo_l_vuelta = 1)
+  expect_false(any(grepl("(^|, )0(,|$)", esc$paradas_en_vuelta)))
+})
+
+test_handle <- function(...) {
+  df <- data.frame(carrera_id = "c1", coche = "07", vuelta = 1:6,
+                   tiempo_vuelta_s = 90, stringsAsFactors = FALSE, ...)
+  normalizar_vueltas(df)
+}
+
+test_that("vueltas_por_stint reinicia el contador tras cada parada", {
+  expect_equal(vueltas_por_stint(6, c(2, 4)), c(1, 2, 1, 2, 1, 2))
+  expect_equal(vueltas_por_stint(5), 1:5)
+  expect_equal(vueltas_por_stint(6, 3), c(1, 2, 3, 1, 2, 3))
+})
