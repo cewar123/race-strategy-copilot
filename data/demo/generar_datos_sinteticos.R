@@ -94,3 +94,48 @@ datos2 <- data.frame(
 ruta2 <- file.path("data", "demo", "datos_demo_resistencia.csv")
 utils::write.csv(datos2, ruta2, row.names = FALSE, fileEncoding = "UTF-8")
 cat(sprintf("Escrito %s (%d vueltas, 4 stints, 2 pilotos)\n", ruta2, nrow(datos2)))
+
+# --- Demo 3: duelo entre dos coches (para el comparador) -------------------
+set.seed(23)
+n3 <- 60L
+v3 <- seq_len(n3)
+es_sc3 <- v3 %in% 25:27
+coches3 <- c("03", "21")
+filas3 <- lapply(seq_along(coches3), function(i) {
+  paradas3 <- c(20L, 40L)
+  stint3 <- findInterval(v3 - 1L, paradas3) + 1L
+  vs3 <- v3 - c(0L, paradas3)[stint3]
+  compuesto3 <- c("blando", "medio", "blando")[stint3]
+  temp3 <- round(27 + 2 * sin(v3 / 10) + stats::rnorm(n3, 0, 0.4), 1)
+  tiempo3 <- c(92.5, 92.9)[i] + c(0.06, 0.08)[i] * vs3 +
+    0.02 * (temp3 - 25) + ifelse(es_sc3, 18, 0) +
+    stats::rnorm(n3, 0, c(0.25, 0.45)[i])
+  consumo3 <- ifelse(es_sc3, 1.0, 1.75)
+  nivel3 <- 100
+  comb3 <- numeric(n3)
+  for (v in v3) {
+    comb3[v] <- nivel3
+    nivel3 <- nivel3 - consumo3[v]
+    if (v %in% paradas3) nivel3 <- 100
+  }
+  data.frame(
+    carrera_id = "demo-duelo-001",
+    coche = coches3[i],
+    piloto = c("ana", "luis")[i],
+    vuelta = v3,
+    tiempo_vuelta_s = round(tiempo3, 3),
+    tiempo_acumulado_s = round(cumsum(tiempo3), 3),
+    combustible_l = round(comb3, 2),
+    tipo_neumatico = compuesto3,
+    presion_neumatico = round(1.45 + 0.02 * sin(v3 / 5), 2),
+    temperatura_pista = temp3,
+    flag = ifelse(es_sc3, "SC", "green"),
+    posicion = ifelse(coches3[i] == "03", 1L, 2L),
+    notas = "",
+    stringsAsFactors = FALSE
+  )
+})
+datos3 <- do.call(rbind, filas3)
+ruta3 <- file.path("data", "demo", "datos_demo_duelo.csv")
+utils::write.csv(datos3, ruta3, row.names = FALSE, fileEncoding = "UTF-8")
+cat(sprintf("Escrito %s (%d vueltas, 2 coches)\n", ruta3, nrow(datos3)))

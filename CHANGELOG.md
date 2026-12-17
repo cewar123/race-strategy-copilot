@@ -15,7 +15,16 @@ El proyecto no publica versiones numeradas todavía (MVP en curso).
   +1 s) y P90, gráfico de tiempos por vuelta con el SC sombreado y tabla
   resumen por stint (`resumen_consistencia()`/`resumen_stints()` en el núcleo).
 - Exportación a CSV de la comparativa de estrategias y de la trayectoria del plan.
-- Tests de las nuevas funciones del núcleo y de los dos CSV demo.
+- Vista **Comparador**: ritmo, consistencia y distribución de tiempos por
+  coche/piloto (`resumen_por_coche()` en el núcleo) con tabla de stints de todos
+  los participantes, y tercera demo de dos coches (`datos_demo_duelo.csv`).
+- Guardar/cargar **sesión** (`.rds`) con los parámetros del panel y el plan de
+  paradas (`sesion_actual()`/`leer_sesion()`/`restaurar_campos()`).
+- Tests de las nuevas funciones del núcleo y de los tres CSV demo.
+
+### Corregido
+- El CSV se lee como texto y se normaliza después: los identificadores como el
+  n.º de coche `"03"` ya no se convierten en `3`.
 
 - Repositorio git con historial y CI (`.github/workflows/ci.yml`) que corre los
   tests del núcleo en cada push.

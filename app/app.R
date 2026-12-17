@@ -17,7 +17,8 @@ ETIQUETAS_DEMO <- etiquetas_demo
 RUTA_DEMO <- RUTA_DEMOS[["sprint"]]
 
 for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
-                  "mod_neumaticos.R", "mod_informe.R", "ui.R", "server.R")) {
+                  "mod_neumaticos.R", "mod_comparador.R", "mod_informe.R",
+                  "ui.R", "server.R")) {
   source(file.path(raiz, "app", archivo), encoding = "UTF-8")
 }
 

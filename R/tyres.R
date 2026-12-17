@@ -90,6 +90,44 @@ resumen_consistencia <- function(df) {
   )
 }
 
+# Resumen de ritmo/consistencia por coche (o coche+carrera) para comparar
+# participantes: una fila por coche ordenada por mejor vuelta.
+resumen_por_coche <- function(df) {
+  vacio <- data.frame(
+    carrera_id = character(0), coche = character(0), pilotos = character(0),
+    vueltas = integer(0), mejor_s = numeric(0), mediana_s = numeric(0),
+    p90_s = numeric(0), desvio_s = numeric(0), dentro_1s = numeric(0),
+    delta_mejor_s = numeric(0), stringsAsFactors = FALSE
+  )
+  if (nrow(df) == 0) return(vacio)
+  datos <- preparar_datos_neumaticos(df)
+  if (nrow(datos) == 0) return(vacio)
+  filas <- lapply(split(datos, list(datos$carrera_id, datos$coche), drop = TRUE),
+                  function(g) {
+                    t <- g$tiempo_vuelta_s
+                    mejor <- min(t)
+                    pilotos <- if ("piloto" %in% names(g)) {
+                      v <- unique(stats::na.omit(g$piloto))
+                      if (length(v) == 0) "s/d" else paste(v, collapse = " / ")
+                    } else {
+                      "s/d"
+                    }
+                    data.frame(
+                      carrera_id = g$carrera_id[1], coche = g$coche[1],
+                      pilotos = pilotos, vueltas = length(t), mejor_s = mejor,
+                      mediana_s = stats::median(t),
+                      p90_s = unname(stats::quantile(t, 0.90)),
+                      desvio_s = stats::sd(t),
+                      dentro_1s = mean(t <= mejor + 1),
+                      stringsAsFactors = FALSE
+                    )
+                  })
+  res <- do.call(rbind, filas)
+  res$delta_mejor_s <- res$mejor_s - min(res$mejor_s)
+  rownames(res) <- NULL
+  res[order(res$mejor_s), , drop = FALSE]
+}
+
 # Resumen por stint: vueltas, compuesto, mejor/media/desvío y delta contra la
 # mejor vuelta de toda la carrera. Los stints se numeran con `vueltas_stint`
 # sobre TODOS los datos (antes de filtrar verdes) para no partir un stint en

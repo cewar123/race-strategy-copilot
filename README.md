@@ -19,6 +19,8 @@ equipo, elegibles en la app («Carrera de ejemplo»):
   20 y 40, SC en 30-32.
 - `data/demo/datos_demo_resistencia.csv`: resistencia de 120 vueltas, 4 stints
   con tres compuestos, dos pilotos y dos neutralizaciones.
+- `data/demo/datos_demo_duelo.csv`: dos coches (03 y 21) con pilotos distintos
+  en la misma carrera, para probar el selector y el comparador.
 
 Se regeneran con:
 
@@ -80,14 +82,17 @@ Rscript -e "shiny::runApp('app')"
 quarto render reports/informe-post-carrera.qmd --to pdf
 ```
 
-Las 3 vistas: **Estrategia** (escenarios de 1-3 paradas + simulación de riesgo y
+Las 4 vistas: **Estrategia** (escenarios de 1-3 paradas + simulación de riesgo y
 combustible restante por vuelta, con exportación de la comparativa y del plan a
 CSV), **Neumáticos** (regresión `tiempo_vuelta ~ vueltas_stint + temperatura +
 combustible` con los datos disponibles, más consistencia del piloto, resumen por
-stint y tiempos por vuelta con el SC sombreado) e **Informe** (resumen y
-descarga del PDF). En el panel izquierdo, «Ayuda rápida» resume los tres pasos
-y permite descargar la plantilla de entrada; las secciones avanzadas (modelo de
-rendimiento, compuestos y SC) están en acordeones para no saturar.
+stint y tiempos por vuelta con el SC sombreado), **Comparador** (ritmo,
+consistencia y distribución de tiempos por coche/piloto, con la tabla de stints
+de todos los participantes) e **Informe** (resumen y descarga del PDF). En el
+panel izquierdo, «Ayuda rápida» resume los tres pasos y permite descargar la
+plantilla de entrada; «Sesión» guarda y restaura los parámetros y el plan en un
+`.rds`; las secciones avanzadas (modelo de rendimiento, compuestos y SC) están en
+acordeones para no saturar.
 
 **Safety Car:** se parametriza por frecuencia, no por "% de carrera":
 "1 neutralización cada N vueltas" (tasa por vuelta). De ahí se deriva la
@@ -167,6 +172,7 @@ Capturas con la demo sintética (`data/demo/datos_sinteticos.csv`).
 | `app/mod_plan.R` | Módulo del plan de paradas editable |
 | `app/mod_estrategia.R` | Vista Estrategia (simulación, KPIs, gráficos, sugerencia) |
 | `app/mod_neumaticos.R` | Vista Neumáticos |
+| `app/mod_comparador.R` | Vista Comparador (ritmo por coche/piloto) |
 | `app/mod_informe.R` | Vista Informe (generación asíncrona del PDF) |
 | `data/demo/`, `data/templates/` | Demo sintética y plantilla para equipos |
 | `reports/informe-post-carrera.qmd` | Informe PDF |

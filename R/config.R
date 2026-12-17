@@ -69,10 +69,12 @@ CFG_UMBRAL_MS_S <- 3600
 rutas_demo <- function(raiz = ".") {
   c(
     "sprint" = file.path(raiz, "data", "demo", "datos_sinteticos.csv"),
-    "resistencia" = file.path(raiz, "data", "demo", "datos_demo_resistencia.csv")
+    "resistencia" = file.path(raiz, "data", "demo", "datos_demo_resistencia.csv"),
+    "duelo" = file.path(raiz, "data", "demo", "datos_demo_duelo.csv")
   )
 }
 etiquetas_demo <- c(
   "sprint" = "Sprint · 60 vueltas (3 stints, 1 SC)",
-  "resistencia" = "Resistencia · 120 vueltas (4 stints, 2 pilotos, 2 SC)"
+  "resistencia" = "Resistencia · 120 vueltas (4 stints, 2 pilotos, 2 SC)",
+  "duelo" = "Duelo · 2 coches (60 vueltas cada uno)"
 )

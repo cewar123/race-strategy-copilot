@@ -120,6 +120,9 @@ mod_plan_server <- function(id, parametros, vueltas_totales, capacidad_l,
         )
         if (manual) {
           carga_defecto <- round(min(capacidad, consumo_defecto * (defecto[i] - anteriores[i])))
+          if (usar_sug && length(sug$repostajes_l) >= i && !is.na(sug$repostajes_l[i])) {
+            carga_defecto <- sug$repostajes_l[i]
+          }
           carga <- shiny::numericInput(
             paste0("repostaje_litros_", i), "Litros a cargar",
             value = valor_actual(paste0("repostaje_litros_", i), carga_defecto),

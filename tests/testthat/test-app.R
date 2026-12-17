@@ -10,7 +10,8 @@ test_that("la app completa arranca y calcula con la demo", {
   ETIQUETAS_DEMO <- etiquetas_demo
   RUTA_DEMO <- RUTA_DEMOS[["sprint"]]
   for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
-                    "mod_neumaticos.R", "mod_informe.R", "server.R")) {
+                    "mod_neumaticos.R", "mod_comparador.R", "mod_informe.R",
+                    "server.R")) {
     source(file.path(raiz, "app", archivo), local = TRUE, encoding = "UTF-8")
   }
 
@@ -55,10 +56,26 @@ test_that("la app completa arranca y calcula con la demo", {
     expect_error(invisible(output[["neumaticos-tabla_stints"]]), NA)
     expect_error(invisible(output[["neumaticos-grafico_neumaticos"]]), NA)
     expect_error(invisible(output[["neumaticos-tabla_coeficientes"]]), NA)
+    expect_error(invisible(output[["comparador-tabla_comparador"]]), NA)
+    expect_error(invisible(output[["comparador-grafico_comparador"]]), NA)
+    expect_error(invisible(output[["comparador-tabla_stints"]]), NA)
     expect_error(invisible(output[["informe-tabla_resumen"]]), NA)
 
     # El selector de demo cambia la fuente de datos.
     session$setInputs(demo_sel = "resistencia")
     expect_equal(nrow(parametros()$datos), 120)
+
+    # El duelo trae dos coches: el comparador debe mostrar dos filas.
+    session$setInputs(demo_sel = "duelo")
+    expect_equal(nrow(parametros()$datos), 120)
+    expect_equal(length(unique(parametros()$datos$coche)), 2)
+    expect_error(invisible(output[["comparador-tabla_comparador"]]), NA)
+
+    # Restaurar una sesión guardada no debe fallar (aplica updates de inputs).
+    ruta_sesion <- tempfile(fileext = ".rds")
+    saveRDS(sesion_actual(list(capacidad_l = 77), plan()), ruta_sesion)
+    session$setInputs(archivo_sesion = list(datapath = ruta_sesion, name = "s.rds",
+                                            size = 1, type = ""))
+    unlink(ruta_sesion)
   })
 })

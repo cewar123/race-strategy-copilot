@@ -172,7 +172,11 @@ leer_csv_vueltas <- function(ruta) {
   sep <- if (grepl(";", cabecera, fixed = TRUE)) ";" else if (grepl("\t", cabecera)) "\t" else ","
   df <- utils::read.csv(ruta, stringsAsFactors = FALSE,
                         na.strings = c("", "NA", "N/A", "null", "NULL", "NaN"),
-                        check.names = FALSE, fileEncoding = encoding, sep = sep)
+                        check.names = FALSE, fileEncoding = encoding, sep = sep,
+                        # Todo como texto: se normaliza después. Así "07" no se
+                        # convierte en 7 (los números de coche no son cantidades)
+                        # y las unidades/coma decimal se resuelven en un solo sitio.
+                        colClasses = "character")
   names(df) <- sub("^\ufeff", "", names(df))
   df
 }

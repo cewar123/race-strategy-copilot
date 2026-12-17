@@ -257,5 +257,28 @@ server <- function(input, output, session) {
   mod_estrategia_server("estrategia", parametros = parametros, plan = plan,
                         aplicar = aplicar)
   mod_neumaticos_server("neumaticos", parametros = parametros, ajuste = ajuste)
+  mod_comparador_server("comparador", datos = datos_validos)
   mod_informe_server("informe", parametros = parametros, raiz = raiz)
+
+  # --- Guardar / cargar sesión ---------------------------------------------
+  output$guardar_sesion <- shiny::downloadHandler(
+    filename = function() sprintf("sesion-%s.rds", format(Sys.time(), "%Y%m%d-%H%M")),
+    content = function(ruta_salida) {
+      saveRDS(sesion_actual(input, plan()), ruta_salida)
+    }
+  )
+
+  shiny::observeEvent(input$archivo_sesion, {
+    archivo <- input$archivo_sesion
+    shiny::req(archivo)
+    sesion <- tryCatch(leer_sesion(archivo$datapath), error = function(e) e)
+    if (inherits(sesion, "error")) {
+      shiny::showNotification(conditionMessage(sesion), type = "error", duration = 10)
+      return()
+    }
+    restaurar_campos(session, sesion)
+    if (!is.null(sesion$plan)) aplicar(sesion$plan)
+    shiny::showNotification("Sesión restaurada: revisa los parámetros del panel.",
+                            type = "message", duration = 8)
+  })
 }

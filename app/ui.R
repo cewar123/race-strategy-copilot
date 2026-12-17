@@ -186,10 +186,21 @@ ui <- bslib::page_navbar(
         ),
         shiny::downloadButton("descargar_plantilla", "Descargar plantilla CSV",
                               class = "btn-outline-secondary btn-sm")
+      ),
+      bslib::accordion_panel(
+        "Sesión (guardar / cargar)",
+        icon = fontawesome::fa("floppy-disk"), open = FALSE,
+        shiny::downloadButton("guardar_sesion", "Guardar sesión (.rds)",
+                              class = "btn-outline-secondary btn-sm"),
+        shiny::fileInput("archivo_sesion", NULL, buttonLabel = "Cargar sesión (.rds)...",
+                         accept = ".rds"),
+        shiny::helpText("Guarda los parámetros del panel y tu plan de paradas ",
+                        "para reutilizarlos en otra sesión.")
       )
     )
   ),
   mod_estrategia_ui("estrategia"),
   mod_neumaticos_ui("neumaticos"),
+  mod_comparador_ui("comparador"),
   mod_informe_ui("informe")
 )

@@ -42,6 +42,21 @@ test_that("un vocabulario de flag desconocido no borra todas las vueltas", {
   expect_equal(nrow(out), 4)
 })
 
+test_that("resumen_por_coche compara coches y ordena por mejor vuelta", {
+  df <- data.frame(
+    carrera_id = rep("c1", 8), coche = rep(c("03", "21"), each = 4),
+    piloto = rep(c("ana", "luis"), each = 4),
+    vuelta = rep(1:4, 2), tiempo_vuelta_s = c(90, 91, 92, 93, 92, 94, 93, 95),
+    stringsAsFactors = FALSE
+  )
+  r <- resumen_por_coche(normalizar_vueltas(df))
+  expect_equal(nrow(r), 2)
+  expect_equal(r$coche, c("03", "21"))
+  expect_equal(r$pilotos, c("ana", "luis"))
+  expect_equal(r$delta_mejor_s, c(0, 2))
+  expect_true(all(r$dentro_1s >= 0 & r$dentro_1s <= 1))
+})
+
 test_that("resumen_consistencia calcula mejor, mediana y % dentro de +1 s", {
   df <- data.frame(carrera_id = "c1", coche = "07", vuelta = 1:5,
                    tiempo_vuelta_s = c(90, 90.5, 91, 93, 95), stringsAsFactors = FALSE)
