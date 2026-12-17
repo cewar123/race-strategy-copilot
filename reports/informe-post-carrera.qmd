@@ -1,0 +1,141 @@
+---
+title: "Informe post-carrera — Race Strategy & Tyre Copilot"
+lang: es
+format:
+  pdf:
+    toc: false
+    geometry:
+      - margin=2cm
+params:
+  laps_path: "data/demo/datos_sinteticos.csv"
+  capacidad_l: 100
+  consumo_l_vuelta: 1.75
+  perdida_parada_s: 25
+  sc_cada_n_vueltas: 100
+  sc_duracion_media_vueltas: 3
+  sc_penalizacion_s_por_vuelta: 15
+  sc_factor_consumo: 0.6
+  perdida_parada_sc_s: 12
+  reserva_l: 0
+  tiempo_extra_parada_s: 0
+  peso_auto_piloto_kg: 1200
+  densidad_gasolina_kg_l: 0.74
+  exponente_peso: 0.3
+  tiempo_optimo_s: 94
+  degradacion_s_vuelta: 0.07
+execute:
+  echo: false
+  warning: false
+---
+
+```{r}
+knitr::opts_knit$set(root.dir = "..")
+```
+
+```{r}
+for (f in c("load.R", "fuel.R", "strategy.R", "tyres.R", "report.R")) {
+  source(file.path("R", f))
+}
+laps <- cargar_vueltas_csv(params$laps_path)
+resumen <- resumen_carrera(laps)
+consumo <- params$consumo_l_vuelta
+if (is.null(consumo) || length(consumo) == 0 || is.na(consumo)) {
+  consumo <- estimar_consumo_l_vuelta(laps)
+}
+desvio <- estimar_desvio_consumo_l_vuelta(laps)
+if (is.na(desvio)) desvio <- 0.05 * consumo
+vueltas_totales <- max(laps$vuelta)
+tiempo_base <- median(preparar_datos_neumaticos(laps)$tiempo_vuelta_s)
+escenarios <- escenarios_paradas(vueltas_totales, params$capacidad_l, consumo,
+                                 perdida_parada_s = params$perdida_parada_s,
+                                 reserva_l = params$reserva_l,
+                                 tiempo_extra_parada_s = params$tiempo_extra_parada_s)
+mc <- monte_carlo_escenarios(
+  vueltas_totales = vueltas_totales, capacidad_l = params$capacidad_l,
+  consumo_medio_l_vuelta = consumo, consumo_sd_l_vuelta = desvio,
+  perdida_parada_s = params$perdida_parada_s,
+  sc_tasa_por_vuelta = 1 / params$sc_cada_n_vueltas,
+  sc_duracion_media_vueltas = params$sc_duracion_media_vueltas,
+  sc_penalizacion_s_por_vuelta = params$sc_penalizacion_s_por_vuelta,
+  sc_factor_consumo = params$sc_factor_consumo,
+  perdida_parada_sc_s = params$perdida_parada_sc_s,
+  reserva_l = params$reserva_l,
+  tiempo_extra_parada_s = params$tiempo_extra_parada_s,
+  peso_auto_piloto_kg = params$peso_auto_piloto_kg,
+  densidad_gasolina_kg_l = params$densidad_gasolina_kg_l,
+  exponente_peso = params$exponente_peso,
+  tiempo_optimo_s = params$tiempo_optimo_s,
+  degradacion_s_vuelta = params$degradacion_s_vuelta,
+  tiempo_vuelta_base_s = tiempo_base, n_sim = 1000, semilla = 42
+)
+comparativa <- merge(escenarios, mc, by = "n_paradas", sort = FALSE)
+ajuste <- ajustar_degradacion(laps)
+```
+
+## Resumen de la carrera
+
+- Carreras: `r paste(resumen$carreras, collapse = ", ")`
+- Vueltas registradas: `r resumen$n_vueltas` · Coches: `r resumen$n_coches`
+- Mejor vuelta: `r round(resumen$mejor_vuelta_s, 3)` s (vuelta `r resumen$vuelta_rapida`)
+- Consumo estimado: `r ifelse(is.na(resumen$consumo_estimado_l_vuelta), "s/d", round(resumen$consumo_estimado_l_vuelta, 3))` l/vuelta
+- Vueltas bajo Safety Car/VSC: `r resumen$vueltas_sc`
+
+## Plan de paradas y riesgo (simulación de escenarios)
+
+```{r}
+columnas <- c("n_paradas", "paradas_en_vuelta", "factible", "prob_acabar",
+              "riesgo_sin_combustible", "sc_eventos_esperados",
+              "tiempo_total_mediana_s", "tiempo_total_p90_s")
+knitr::kable(comparativa[, columnas], digits = 3,
+             caption = "Escenarios de 1 a 3 paradas. 'factible' = el stint más largo cabe en el tanque (escenario medio).")
+```
+
+## Combustible restante por vuelta
+
+```{r}
+escenario <- comparativa[which.max(comparativa$prob_acabar), ]
+paradas <- paradas_equilibradas(vueltas_totales, escenario$n_paradas)
+trayectoria <- combustible_restante_por_vuelta(
+  vueltas_totales, params$capacidad_l, consumo, paradas
+)
+plot(trayectoria$vuelta, trayectoria$combustible_l, type = "l", lwd = 2,
+     xlab = "Vuelta", ylab = "Combustible restante (l)",
+     main = sprintf("Escenario de menor riesgo: %d parada(s)", escenario$n_paradas))
+abline(h = 0, col = "red", lty = 2)
+abline(v = paradas, col = "orange", lty = 3)
+```
+
+## Neumáticos
+
+`r ajuste$mensaje`
+
+```{r}
+if (!is.null(ajuste$modelo)) {
+  base <- preparar_datos_neumaticos(laps)
+  plot(base$vueltas_stint, base$tiempo_vuelta_s, pch = 16,
+       col = adjustcolor("steelblue", 0.6),
+       xlab = "Vueltas del stint", ylab = "Tiempo de vuelta (s)",
+       main = "Curva de degradación estimada")
+  curva <- predecir_curva_degradacion(ajuste, seq_len(max(40, max(base$vueltas_stint))))
+  lines(curva$vueltas_stint, curva$tiempo_predicho_s, col = "red", lwd = 2)
+  caida <- vuelta_caida_rendimiento(ajuste, umbral_s = 1)
+  cat(sprintf("\nDegradación estimada: %.3f s/vuelta. Caída de +1 s en la vuelta %s del stint.\n",
+              ajuste$coef_degradacion_s_vuelta,
+              ifelse(is.na(caida), "— (no en 60 vueltas)", caida)))
+} else {
+  cat("Sin modelo ajustado: hacen falta más vueltas registradas.\n")
+}
+```
+
+## Notas para el ingeniero
+
+- Revisar la ventana de parada si la frecuencia de Safety Car en esta
+  categoría es mayor que la usada en la simulación (1 neutralización cada
+  `r params$sc_cada_n_vueltas` vueltas): parar bajo SC perdió solo
+  `r params$perdida_parada_sc_s` s frente a `r params$perdida_parada_s` s en verde.
+- Si el tanque quedara negativo en algún escenario de la tabla, ese plan
+  no es viable tal como está: subir el número de paradas o reducir el
+  consumo por vuelta antes de la carrera.
+
+*Generado con Race Strategy & Tyre Copilot. Los datos por defecto son
+sintéticos de demostración.*

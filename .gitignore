@@ -1,0 +1,8 @@
+.Rhistory
+.RData
+.Rproj.user/
+renv/library/
+renv/autoloads/
+reports/*.pdf
+reports/*.html
+reports/*_files/
