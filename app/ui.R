@@ -31,10 +31,16 @@ ui <- bslib::page_navbar(
   sidebar = bslib::sidebar(
     title = "Parámetros de carrera",
     open = "always",
+
     shiny::p(class = "sidebar-title-custom", "Datos de entrada"),
     shiny::fileInput("archivo", NULL, buttonLabel = "Cargar CSV/XLSX...",
-                     placeholder = "Sin archivo: se usa la demo sintética",
+                     placeholder = "Sin archivo: se usa una demo",
                      accept = c(".csv", ".xlsx", ".xls")),
+    shiny::selectInput("demo_sel", "Carrera de ejemplo (sin archivo)",
+                       choices = stats::setNames(names(ETIQUETAS_DEMO), ETIQUETAS_DEMO),
+                       selected = "sprint"),
+    shiny::uiOutput("texto_fuente"),
+
     shiny::p(class = "sidebar-title-custom",
              fontawesome::fa("wrench"), " Tu plan de paradas"),
     mod_plan_ui("plan"),
@@ -48,6 +54,7 @@ ui <- bslib::page_navbar(
       fill = FALSE
     ),
     shiny::uiOutput("resumen_plan"),
+
     shiny::p(class = "sidebar-title-custom", "Coche y carrera"),
     shiny::uiOutput("selector_coche"),
     bslib::layout_columns(
@@ -69,41 +76,45 @@ ui <- bslib::page_navbar(
                           value = CFG$perdida_parada_s, min = 0, step = 1),
       fill = FALSE
     ),
-    shiny::p(class = "sidebar-title-custom",
-             fontawesome::fa("weight-scale"), " Peso y tiempo óptimo"),
-    bslib::layout_columns(
-      col_widths = c(6, 6),
-      shiny::numericInput("peso_auto_piloto_kg", "Auto+piloto sin gasolina (kg)",
-                          value = CFG$peso_auto_piloto_kg, min = 100, step = 10),
-      shiny::numericInput("densidad_gasolina_kg_l", "Gasolina (kg/l)",
-                          value = CFG$densidad_gasolina_kg_l, min = 0.5, max = 1, step = 0.01),
-      fill = FALSE
-    ),
-    bslib::layout_columns(
-      col_widths = c(6, 6),
-      shiny::numericInput("tiempo_optimo_s", "Óptimo goma nueva (s) — auto si vacío",
-                          value = NA_real_, min = 10, step = 0.1),
-      shiny::numericInput("degradacion_s_vuelta", "Degradación (s/vuelta) — auto si vacío",
-                          value = NA_real_, min = 0, step = 0.01),
-      fill = FALSE
-    ),
-    shiny::numericInput("exponente_peso", "Exponente de peso (0.3 ≈ empírico)",
-                        value = CFG$exponente_peso, min = 0, max = 1, step = 0.05),
-    shiny::uiOutput("texto_masas"),
-    shiny::helpText("Tiempo de vuelta ∝ (masa total / masa con reserva)^exponente ",
-                    "+ degradación. El «óptimo» es con goma nueva y la reserva indicada. ",
-                    "Vacío = auto desde los datos (óptimo = percentil 5 en verde; ",
-                    "degradación = pendiente de la regresión de neumáticos)."),
-    shiny::checkboxGroupInput(
-      "compuestos_disponibles", "Compuestos que llevas a la carrera",
-      choices = c("Blandos" = "blando", "Medios" = "medio", "Duros" = "duro"),
-      selected = c("blando", "medio", "duro")
-    ),
-    shiny::helpText("La sugerencia automática y los cliffs salen de estos presets ",
-                    "(supuestos editables: blando rápido y frágil, duro lento y longevo)."),
+
     bslib::accordion(
       bslib::accordion_panel(
-        "Deltas y cliffs por compuesto",
+        "Modelo de rendimiento (peso y tiempo óptimo)",
+        icon = fontawesome::fa("weight-scale"), open = FALSE,
+        bslib::layout_columns(
+          col_widths = c(6, 6),
+          shiny::numericInput("peso_auto_piloto_kg", "Auto+piloto sin gasolina (kg)",
+                              value = CFG$peso_auto_piloto_kg, min = 100, step = 10),
+          shiny::numericInput("densidad_gasolina_kg_l", "Gasolina (kg/l)",
+                              value = CFG$densidad_gasolina_kg_l, min = 0.5, max = 1, step = 0.01),
+          fill = FALSE
+        ),
+        bslib::layout_columns(
+          col_widths = c(6, 6),
+          shiny::numericInput("tiempo_optimo_s", "Óptimo goma nueva (s) — auto si vacío",
+                              value = NA_real_, min = 10, step = 0.1),
+          shiny::numericInput("degradacion_s_vuelta", "Degradación (s/vuelta) — auto si vacío",
+                              value = NA_real_, min = 0, step = 0.01),
+          fill = FALSE
+        ),
+        shiny::numericInput("exponente_peso", "Exponente de peso (0.3 ≈ empírico)",
+                            value = CFG$exponente_peso, min = 0, max = 1, step = 0.05),
+        shiny::uiOutput("texto_masas"),
+        shiny::helpText("Tiempo de vuelta ∝ (masa total / masa con reserva)^exponente ",
+                        "+ degradación. El «óptimo» es con goma nueva y la reserva indicada. ",
+                        "Vacío = auto desde los datos (óptimo = percentil 5 en verde; ",
+                        "degradación = pendiente de la regresión de neumáticos).")
+      ),
+      bslib::accordion_panel(
+        "Compuestos y cliffs",
+        icon = fontawesome::fa("life-ring"), open = FALSE,
+        shiny::checkboxGroupInput(
+          "compuestos_disponibles", "Compuestos que llevas a la carrera",
+          choices = c("Blandos" = "blando", "Medios" = "medio", "Duros" = "duro"),
+          selected = c("blando", "medio", "duro")
+        ),
+        shiny::helpText("La sugerencia automática y los cliffs salen de estos presets ",
+                        "(supuestos editables: blando rápido y frágil, duro lento y longevo)."),
         shiny::sliderInput("delta_blando_medio_s", "Delta blando → medio (s/vuelta)",
                            min = 0, max = 1.5, value = CFG$delta_blando_medio_s, step = 0.05),
         shiny::sliderInput("delta_blando_duro_s", "Delta blando → duro (s/vuelta)",
@@ -131,6 +142,7 @@ ui <- bslib::page_navbar(
                         "0.1-0.4 s; blando→duro 1-1.5 s según circuito.")
       )
     ),
+
     shiny::p(class = "sidebar-title-custom", "Safety Car"),
     shiny::numericInput("sc_cada_n_vueltas", "Neutralización esperada cada (vueltas)",
                         value = CFG$sc_cada_n_vueltas, min = 1, max = 10000, step = 10),
@@ -138,6 +150,7 @@ ui <- bslib::page_navbar(
     bslib::accordion(
       bslib::accordion_panel(
         "Safety Car avanzado",
+        icon = fontawesome::fa("car-burst"), open = FALSE,
         shiny::numericInput("sc_duracion_media_vueltas", "Duración media del SC (vueltas)",
                             value = CFG$sc_duracion_media_vueltas, min = 1, max = 12, step = 0.5),
         shiny::numericInput("sc_penalizacion_s_por_vuelta", "Penalización por vuelta bajo SC (s)",
@@ -150,6 +163,7 @@ ui <- bslib::page_navbar(
                         "parada (o la siguiente) es de SC: esa es la ventana estratégica.")
       )
     ),
+
     shiny::p(class = "sidebar-title-custom", "Cálculo"),
     shiny::selectInput("n_sim_mc", "N.º de simulaciones por escenario",
                        choices = stats::setNames(
@@ -158,7 +172,22 @@ ui <- bslib::page_navbar(
                        ),
                        selected = CFG$n_sim),
     shiny::helpText("Dataset mínimo: carrera_id, coche, vuelta, tiempo_vuelta_s. ",
-                    "El resto de columnas es opcional.")
+                    "El resto de columnas es opcional."),
+
+    bslib::accordion(
+      bslib::accordion_panel(
+        "Ayuda rápida",
+        icon = fontawesome::fa("circle-question"), open = FALSE,
+        shiny::tags$ol(
+          class = "small",
+          shiny::tags$li("Carga un CSV/XLSX o elige una demo sintética arriba."),
+          shiny::tags$li("Ajusta tanque, consumo y tu plan de paradas: el combustible se recalcula solo."),
+          shiny::tags$li("Pulsa «Recalcular simulación» para el riesgo y descarga el PDF en «Informe».")
+        ),
+        shiny::downloadButton("descargar_plantilla", "Descargar plantilla CSV",
+                              class = "btn-outline-secondary btn-sm")
+      )
+    )
   ),
   mod_estrategia_ui("estrategia"),
   mod_neumaticos_ui("neumaticos"),

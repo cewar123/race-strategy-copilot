@@ -13,6 +13,23 @@ mod_neumaticos_ui <- function(id) {
       shiny::uiOutput(ns("kpi_modelo")),
       fill = FALSE
     ),
+    bslib::layout_columns(
+      col_widths = c(4, 4, 4),
+      shiny::uiOutput(ns("kpi_mejor_vuelta")),
+      shiny::uiOutput(ns("kpi_consistencia")),
+      shiny::uiOutput(ns("kpi_p90")),
+      fill = FALSE
+    ),
+    bslib::card(
+      bslib::card_header(fontawesome::fa("chart-area"),
+                         " Tiempos por vuelta de la carrera (SC sombreado)"),
+      plotly::plotlyOutput(ns("grafico_tiempos_carrera"), height = "320px"),
+      full_screen = TRUE, fill = FALSE
+    ),
+    bslib::card(
+      bslib::card_header(fontawesome::fa("table-list"), " Resumen por stint"),
+      shiny::tags$div(class = "table-responsive", shiny::tableOutput(ns("tabla_stints")))
+    ),
     bslib::card(
       bslib::card_header(fontawesome::fa("chart-line"),
                          " Curva de degradación (vueltas en verde)"),
@@ -46,6 +63,90 @@ mod_neumaticos_ui <- function(id) {
 
 mod_neumaticos_server <- function(id, parametros, ajuste) {
   shiny::moduleServer(id, function(input, output, session) {
+
+    consistencia <- shiny::reactive(resumen_consistencia(parametros()$datos))
+
+    output$kpi_mejor_vuelta <- shiny::renderUI({
+      c <- consistencia()
+      bslib::value_box(
+        title = "Mejor vuelta",
+        value = formatear_tiempo(c$mejor_s),
+        showcase = fontawesome::fa("bolt"),
+        theme = "primary",
+        shiny::p(sprintf("Mediana: %s", formatear_tiempo(c$mediana_s)))
+      )
+    })
+
+    output$kpi_consistencia <- shiny::renderUI({
+      c <- consistencia()
+      bslib::value_box(
+        title = "Consistencia",
+        value = if (is.na(c$dentro_1s)) "s/d" else sprintf("%.0f %%", 100 * c$dentro_1s),
+        showcase = fontawesome::fa("bullseye"),
+        theme = "success",
+        shiny::p("vueltas en verde dentro de +1 s de la mejor")
+      )
+    })
+
+    output$kpi_p90 <- shiny::renderUI({
+      c <- consistencia()
+      bslib::value_box(
+        title = "Vuelta P90",
+        value = formatear_tiempo(c$p90_s),
+        showcase = fontawesome::fa("gauge"),
+        theme = "warning",
+        shiny::p(if (is.na(c$desvio_s)) "desvío s/d" else
+          sprintf("Desvío: %.2f s · n = %d", c$desvio_s, c$n))
+      )
+    })
+
+    output$tabla_stints <- shiny::renderTable({
+      r <- resumen_stints(parametros()$datos)
+      if (nrow(r) == 0) {
+        return(data.frame(Stint = "Sin vueltas en verde", check.names = FALSE))
+      }
+      data.frame(
+        Stint = r$stint, Coche = r$coche, Compuesto = r$compuesto,
+        Vueltas = r$vueltas,
+        "Mejor (m:ss)" = formatear_tiempo(r$mejor_s),
+        "Media (s)" = round(r$media_s, 3),
+        "Desvío (s)" = round(r$desvio_s, 3),
+        "Δ mejor (s)" = round(r$delta_mejor_s, 3),
+        check.names = FALSE, stringsAsFactors = FALSE
+      )
+    }, striped = TRUE, hover = TRUE)
+
+    output$grafico_tiempos_carrera <- plotly::renderPlotly({
+      d <- parametros()$datos
+      formas <- list()
+      if ("flag" %in% names(d)) {
+        no_verde <- !es_vuelta_verde(d$flag)
+        if (any(no_verde)) {
+          r <- rle(no_verde)
+          fin <- cumsum(r$lengths)
+          ini <- fin - r$lengths + 1L
+          formas <- lapply(which(r$values), function(i) {
+            list(type = "rect", x0 = d$vuelta[ini[i]], x1 = d$vuelta[fin[i]],
+                 y0 = 0, y1 = 1, yref = "paper",
+                 fillcolor = "rgba(255,200,0,.18)", line = list(width = 0))
+          })
+        }
+      }
+      plotly::plot_ly(d, x = ~vuelta, y = ~tiempo_vuelta_s, type = "scatter",
+                      mode = "lines+markers",
+                      line = list(color = "#4da3ff", width = 2),
+                      marker = list(size = 5, color = "#4da3ff"),
+                      hovertemplate = "Vuelta %{x}<br>%{y:.3f} s<extra></extra>") |>
+        plotly::layout(
+          title = list(text = "Tiempos por vuelta"),
+          xaxis = list(title = "Vuelta", gridcolor = "rgba(255,255,255,.08)"),
+          yaxis = list(title = "Tiempo (s)", gridcolor = "rgba(255,255,255,.08)"),
+          paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
+          font = list(color = "#dee2e6"), shapes = formas,
+          margin = list(t = 50, b = 40, l = 60, r = 20)
+        ) |>
+        plotly::config(displaylogo = FALSE, responsive = TRUE)
+    })
 
     output$kpi_degradacion <- shiny::renderUI({
       aj <- ajuste()

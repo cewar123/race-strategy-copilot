@@ -42,6 +42,41 @@ test_that("un vocabulario de flag desconocido no borra todas las vueltas", {
   expect_equal(nrow(out), 4)
 })
 
+test_that("resumen_consistencia calcula mejor, mediana y % dentro de +1 s", {
+  df <- data.frame(carrera_id = "c1", coche = "07", vuelta = 1:5,
+                   tiempo_vuelta_s = c(90, 90.5, 91, 93, 95), stringsAsFactors = FALSE)
+  r <- resumen_consistencia(normalizar_vueltas(df))
+  expect_equal(r$mejor_s, 90)
+  expect_equal(r$mediana_s, 91)
+  expect_equal(r$dentro_1s, 3 / 5)
+})
+
+test_that("resumen_stints numera stints y compara contra la mejor global", {
+  df <- data.frame(
+    carrera_id = "c1", coche = "07", vuelta = 1:6,
+    tiempo_vuelta_s = c(90, 91, 92, 95, 96, 97),
+    tipo_neumatico = c("blando", "blando", "blando", "medio", "medio", "medio"),
+    stringsAsFactors = FALSE
+  )
+  r <- resumen_stints(normalizar_vueltas(df))
+  expect_equal(r$stint, 1:2)
+  expect_equal(r$vueltas, c(3L, 3L))
+  expect_equal(r$compuesto, c("blando", "medio"))
+  expect_equal(r$delta_mejor_s, c(0, 5))
+})
+
+test_that("resumen_stints no parte el stint por una vuelta de SC en medio", {
+  df <- data.frame(
+    carrera_id = "c1", coche = "07", vuelta = 1:5,
+    tiempo_vuelta_s = c(90, 80, 91, 92, 93),
+    flag = c("green", "SC", "green", "green", "green"),
+    stringsAsFactors = FALSE
+  )
+  r <- resumen_stints(normalizar_vueltas(df))
+  expect_equal(nrow(r), 1)
+  expect_equal(r$vueltas, 4L)  # la vuelta de SC no entra en la media
+})
+
 test_that("vuelta_caida_rendimiento encuentra la caída de +1 s", {
   set.seed(2)
   df <- data.frame(

@@ -6,7 +6,9 @@ test_that("la app completa arranca y calcula con la demo", {
     skip_if_not_installed(paquete)
   }
   raiz <- RAIZ
-  RUTA_DEMO <- file.path(raiz, "data", "demo", "datos_sinteticos.csv")
+  RUTA_DEMOS <- rutas_demo(raiz)
+  ETIQUETAS_DEMO <- etiquetas_demo
+  RUTA_DEMO <- RUTA_DEMOS[["sprint"]]
   for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
                     "mod_neumaticos.R", "mod_informe.R", "server.R")) {
     source(file.path(raiz, "app", archivo), local = TRUE, encoding = "UTF-8")
@@ -48,8 +50,15 @@ test_that("la app completa arranca y calcula con la demo", {
     expect_error(invisible(output[["estrategia-grafico_tiempo_total"]]), NA)
     expect_error(invisible(output[["estrategia-tabla_recomendaciones"]]), NA)
     expect_error(invisible(output[["neumaticos-kpi_degradacion"]]), NA)
+    expect_error(invisible(output[["neumaticos-kpi_consistencia"]]), NA)
+    expect_error(invisible(output[["neumaticos-grafico_tiempos_carrera"]]), NA)
+    expect_error(invisible(output[["neumaticos-tabla_stints"]]), NA)
     expect_error(invisible(output[["neumaticos-grafico_neumaticos"]]), NA)
     expect_error(invisible(output[["neumaticos-tabla_coeficientes"]]), NA)
     expect_error(invisible(output[["informe-tabla_resumen"]]), NA)
+
+    # El selector de demo cambia la fuente de datos.
+    session$setInputs(demo_sel = "resistencia")
+    expect_equal(nrow(parametros()$datos), 120)
   })
 })

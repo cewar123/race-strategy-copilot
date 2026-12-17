@@ -58,7 +58,13 @@ mod_estrategia_ui <- function(id) {
     bslib::card(
       bslib::card_header(fontawesome::fa("table"),
                          " Comparativa de escenarios (tu plan: «Personalizado» — edítalo a la izquierda)"),
-      shiny::tags$div(class = "table-responsive", shiny::tableOutput(ns("tabla_estrategia")))
+      shiny::tags$div(class = "table-responsive", shiny::tableOutput(ns("tabla_estrategia"))),
+      shiny::tags$div(
+        class = "d-flex gap-2 mt-2 flex-wrap",
+        shiny::downloadButton(ns("descargar_comparativa"), "Exportar comparativa (CSV)",
+                              class = "btn-outline-secondary btn-sm"),
+        shiny::uiOutput(ns("exportar_plan_ui"))
+      )
     )
   )
 }
@@ -269,6 +275,30 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
         check.names = FALSE, stringsAsFactors = FALSE
       )
     }, striped = TRUE, hover = TRUE)
+
+    # Exportables: los números en crudo (no el HTML de la tabla) para reutilizarlos.
+    output$descargar_comparativa <- shiny::downloadHandler(
+      filename = function() "comparativa-estrategias.csv",
+      content = function(ruta_salida) {
+        utils::write.csv(comparativa(), ruta_salida, row.names = FALSE, fileEncoding = "UTF-8")
+      }
+    )
+
+    output$exportar_plan_ui <- shiny::renderUI({
+      if (!isTRUE(plan()$valido)) return(NULL)
+      shiny::downloadButton(session$ns("descargar_plan"), "Exportar plan (CSV)",
+                            class = "btn-outline-secondary btn-sm")
+    })
+
+    output$descargar_plan <- shiny::downloadHandler(
+      filename = function() "plan-paradas.csv",
+      content = function(ruta_salida) {
+        pl <- plan()
+        if (!isTRUE(pl$valido)) stop("El plan no es válido.")
+        utils::write.csv(pl$detalle$trayectoria, ruta_salida,
+                         row.names = FALSE, fileEncoding = "UTF-8")
+      }
+    )
 
     output$grafico_combustible <- plotly::renderPlotly({
       p <- parametros()

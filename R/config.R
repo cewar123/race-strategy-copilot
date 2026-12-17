@@ -64,3 +64,15 @@ CFG <- parametros_default()
 # Umbral de plausibilidad para detectar tiempos en milisegundos al ingerir.
 # Una vuelta de más de una hora es imposible: por encima, asumimos ms.
 CFG_UMBRAL_MS_S <- 3600
+
+# Demos sintéticas incluidas (documentadas como sintéticas en el README).
+rutas_demo <- function(raiz = ".") {
+  c(
+    "sprint" = file.path(raiz, "data", "demo", "datos_sinteticos.csv"),
+    "resistencia" = file.path(raiz, "data", "demo", "datos_demo_resistencia.csv")
+  )
+}
+etiquetas_demo <- c(
+  "sprint" = "Sprint · 60 vueltas (3 stints, 1 SC)",
+  "resistencia" = "Resistencia · 120 vueltas (4 stints, 2 pilotos, 2 SC)"
+)

@@ -10,7 +10,11 @@ library(shiny)
 raiz <- if (file.exists(file.path("R", "cargar_nucleo.R"))) "." else ".."
 source(file.path(raiz, "R", "cargar_nucleo.R"), encoding = "UTF-8")
 cargar_nucleo(raiz)
-RUTA_DEMO <- file.path(raiz, "data", "demo", "datos_sinteticos.csv")
+
+# Demos sintéticas incluidas (documentadas como sintéticas en el README).
+RUTA_DEMOS <- rutas_demo(raiz)
+ETIQUETAS_DEMO <- etiquetas_demo
+RUTA_DEMO <- RUTA_DEMOS[["sprint"]]
 
 for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
                   "mod_neumaticos.R", "mod_informe.R", "ui.R", "server.R")) {

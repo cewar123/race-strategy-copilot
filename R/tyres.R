@@ -70,3 +70,64 @@ vuelta_caida_rendimiento <- function(ajuste, umbral_s = 1, max_vueltas = CFG$max
   sobre <- which(curva$tiempo_predicho_s - curva$tiempo_predicho_s[1] >= umbral_s)
   if (length(sobre) == 0) NA_integer_ else curva$vueltas_stint[sobre[1]]
 }
+
+# Resumen de consistencia del piloto sobre las vueltas en verde.
+resumen_consistencia <- function(df) {
+  datos <- preparar_datos_neumaticos(df)
+  t <- datos$tiempo_vuelta_s
+  if (length(t) == 0) {
+    return(list(n = 0L, mejor_s = NA_real_, mediana_s = NA_real_,
+                p90_s = NA_real_, desvio_s = NA_real_, dentro_1s = NA_real_))
+  }
+  mejor <- min(t)
+  list(
+    n = length(t),
+    mejor_s = mejor,
+    mediana_s = stats::median(t),
+    p90_s = unname(stats::quantile(t, 0.90)),
+    desvio_s = stats::sd(t),
+    dentro_1s = mean(t <= mejor + 1)
+  )
+}
+
+# Resumen por stint: vueltas, compuesto, mejor/media/desvío y delta contra la
+# mejor vuelta de toda la carrera. Los stints se numeran con `vueltas_stint`
+# sobre TODOS los datos (antes de filtrar verdes) para no partir un stint en
+# dos cuando hay vueltas de SC en medio.
+resumen_stints <- function(df) {
+  vacio <- data.frame(
+    stint = integer(0), coche = character(0), compuesto = character(0),
+    vueltas = integer(0), mejor_s = numeric(0), media_s = numeric(0),
+    desvio_s = numeric(0), delta_mejor_s = numeric(0), stringsAsFactors = FALSE
+  )
+  if (nrow(df) == 0) return(vacio)
+  todo <- df[order(df$carrera_id, df$coche, df$vuelta), , drop = FALSE]
+  todo$stint <- pmax(1L, as.integer(
+    ave(ifelse(todo$vueltas_stint == 1, 1L, 0L),
+        todo$carrera_id, todo$coche, FUN = cumsum)
+  ))
+  datos <- preparar_datos_neumaticos(todo)
+  if (nrow(datos) == 0) return(vacio)
+  mejor_global <- min(datos$tiempo_vuelta_s)
+  claves <- interaction(datos$carrera_id, datos$coche, datos$stint,
+                        drop = TRUE, sep = "\r")
+  filas <- lapply(split(datos, claves), function(d) {
+    compuesto <- if ("tipo_neumatico" %in% names(d)) {
+      v <- unique(stats::na.omit(d$tipo_neumatico))
+      if (length(v) == 0) "s/d" else paste(v, collapse = "/")
+    } else {
+      "s/d"
+    }
+    data.frame(
+      stint = d$stint[1], coche = d$coche[1], compuesto = compuesto,
+      vueltas = nrow(d), mejor_s = min(d$tiempo_vuelta_s),
+      media_s = mean(d$tiempo_vuelta_s),
+      desvio_s = if (nrow(d) > 1) stats::sd(d$tiempo_vuelta_s) else NA_real_,
+      delta_mejor_s = min(d$tiempo_vuelta_s) - mejor_global,
+      stringsAsFactors = FALSE
+    )
+  })
+  res <- do.call(rbind, filas)
+  rownames(res) <- NULL
+  res[order(res$stint), , drop = FALSE]
+}

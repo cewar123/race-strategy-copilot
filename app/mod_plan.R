@@ -17,7 +17,10 @@ mod_plan_ui <- function(id) {
                         selected = "lleno", inline = TRUE),
     shiny::helpText("«Justo por stint»: carga solo lo del siguiente stint (+ reserva) ",
                     "y llegas a cada parada/meta casi en vacío."),
-    shiny::uiOutput(ns("plan_inputs_ui"))
+    shiny::uiOutput(ns("plan_inputs_ui")),
+    shiny::actionButton(ns("reset_plan"), "Restablecer plan",
+                        icon = fontawesome::fa("rotate-left"),
+                        class = "btn-outline-secondary btn-sm mt-1")
   )
 }
 
@@ -71,6 +74,15 @@ mod_plan_server <- function(id, parametros, vueltas_totales, capacidad_l,
       sugerencia(a)
       shiny::updateSliderInput(session, "n_paradas_plan", value = a$n_paradas)
       shiny::updateRadioButtons(session, "modo_repostaje", selected = a$modo_repostaje)
+    })
+
+    # Restablece el plan a los valores por defecto. Poner estado$n a NULL
+    # invalida el renderUI y hace que el próximo render use los defaults.
+    shiny::observeEvent(input$reset_plan, {
+      estado$n <- NULL
+      estado$vueltas <- NULL
+      shiny::updateSliderInput(session, "n_paradas_plan", value = 2)
+      shiny::updateRadioButtons(session, "modo_repostaje", selected = "lleno")
     })
 
     output$plan_inputs_ui <- shiny::renderUI({

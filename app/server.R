@@ -6,8 +6,14 @@ server <- function(input, output, session) {
   # --- Datos ---------------------------------------------------------------
   datos <- shiny::reactive({
     archivo <- input$archivo
-    ruta <- if (is.null(archivo)) RUTA_DEMO else archivo$datapath
-    nombre <- if (is.null(archivo)) RUTA_DEMO else archivo$name
+    if (is.null(archivo)) {
+      elegida <- num_input(input$demo_sel, "sprint")
+      ruta <- if (elegida %in% names(RUTA_DEMOS)) RUTA_DEMOS[[elegida]] else RUTA_DEMOS[[1]]
+      nombre <- ruta
+    } else {
+      ruta <- archivo$datapath
+      nombre <- archivo$name
+    }
     tryCatch(cargar_vueltas_csv(ruta, nombre = nombre),
              error = function(e) e)
   })
@@ -177,6 +183,28 @@ server <- function(input, output, session) {
   })
 
   # --- Textos del sidebar --------------------------------------------------
+  output$texto_fuente <- shiny::renderUI({
+    if (!is.null(input$archivo)) {
+      return(shiny::tags$p(class = "small text-success mb-1",
+                           fontawesome::fa("file-csv"),
+                           sprintf(" %s", input$archivo$name)))
+    }
+    elegida <- num_input(input$demo_sel, "sprint")
+    etiqueta <- if (elegida %in% names(ETIQUETAS_DEMO)) ETIQUETAS_DEMO[[elegida]] else elegida
+    shiny::tags$p(class = "small text-muted mb-1",
+                  fontawesome::fa("database"),
+                  sprintf(" Usando demo sintética: %s", etiqueta))
+  })
+
+  output$descargar_plantilla <- shiny::downloadHandler(
+    filename = function() "laps_template.csv",
+    content = function(ruta_salida) {
+      ok <- file.copy(file.path(raiz, "data", "templates", "laps_template.csv"),
+                      ruta_salida, overwrite = TRUE)
+      if (!isTRUE(ok)) stop("No se pudo copiar la plantilla.")
+    }
+  )
+
   output$texto_consumo_efectivo <- shiny::renderUI({
     estimado <- estimar_consumo_l_vuelta(datos_carrera())
     if (isTRUE(input$usar_consumo_estimado) && !is.na(estimado)) {

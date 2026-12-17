@@ -12,13 +12,22 @@ simulación de escenarios, curva de degradación de neumáticos e informe PDF. F
 
 ## Datos de demo (sintéticos)
 
-`data/demo/datos_sinteticos.csv` es **100% sintético** (60 vueltas, coche 07,
-paradas en 20 y 40, SC en 30-32), generado por
-`data/demo/generar_datos_sinteticos.R`:
+Hay dos carreras **100% sintéticas** para probar la herramienta sin datos de un
+equipo, elegibles en la app («Carrera de ejemplo»):
+
+- `data/demo/datos_sinteticos.csv`: sprint de 60 vueltas, coche 07, paradas en
+  20 y 40, SC en 30-32.
+- `data/demo/datos_demo_resistencia.csv`: resistencia de 120 vueltas, 4 stints
+  con tres compuestos, dos pilotos y dos neutralizaciones.
+
+Se regeneran con:
 
 ```powershell
 Rscript data/demo/generar_datos_sinteticos.R
 ```
+
+Ambos archivos están generados por script y **no contienen datos de ningún
+equipo real**.
 
 ## Formato de entrada
 
@@ -72,10 +81,13 @@ quarto render reports/informe-post-carrera.qmd --to pdf
 ```
 
 Las 3 vistas: **Estrategia** (escenarios de 1-3 paradas + simulación de riesgo y
-combustible restante por vuelta),
-**Neumáticos** (regresión `tiempo_vuelta ~ vueltas_stint + temperatura +
-combustible` con los datos disponibles) e **Informe** (resumen y descarga
-del PDF).
+combustible restante por vuelta, con exportación de la comparativa y del plan a
+CSV), **Neumáticos** (regresión `tiempo_vuelta ~ vueltas_stint + temperatura +
+combustible` con los datos disponibles, más consistencia del piloto, resumen por
+stint y tiempos por vuelta con el SC sombreado) e **Informe** (resumen y
+descarga del PDF). En el panel izquierdo, «Ayuda rápida» resume los tres pasos
+y permite descargar la plantilla de entrada; las secciones avanzadas (modelo de
+rendimiento, compuestos y SC) están en acordeones para no saturar.
 
 **Safety Car:** se parametriza por frecuencia, no por "% de carrera":
 "1 neutralización cada N vueltas" (tasa por vuelta). De ahí se deriva la

@@ -32,6 +32,16 @@ test_that("el CSV demo sintético carga y normaliza", {
   expect_false(any(is.na(laps$tiempo_acumulado_s)))
 })
 
+test_that("el CSV demo de resistencia carga con 4 stints y 2 pilotos", {
+  ruta <- file.path(RAIZ, "data", "demo", "datos_demo_resistencia.csv")
+  skip_if_not(file.exists(ruta), "falta el CSV demo (generarlo con el script)")
+  laps <- cargar_vueltas_csv(ruta)
+  expect_equal(nrow(laps), 120)
+  expect_equal(max(laps$vueltas_stint), 30)
+  expect_equal(length(unique(laps$piloto)), 2)
+  expect_equal(length(unique(laps$tipo_neumatico)), 3)
+})
+
 test_that("CSV con encabezados en inglés, ';' y milisegundos se normaliza", {
   ruta <- tempfile(fileext = ".csv")
   on.exit(unlink(ruta), add = TRUE)

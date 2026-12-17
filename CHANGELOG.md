@@ -7,6 +7,16 @@ El proyecto no publica versiones numeradas todavía (MVP en curso).
 
 ### Añadido
 
+- Segunda carrera demo (resistencia: 120 vueltas, 4 stints, 2 pilotos, 2 SC) y
+  selector de demo en la app.
+- Ayuda rápida en el sidebar y descarga de la plantilla CSV desde la app.
+- Botón para restablecer el plan y secciones avanzadas del sidebar en acordeones.
+- Vista Neumáticos ampliada: KPIs de mejor vuelta, consistencia (% dentro de
+  +1 s) y P90, gráfico de tiempos por vuelta con el SC sombreado y tabla
+  resumen por stint (`resumen_consistencia()`/`resumen_stints()` en el núcleo).
+- Exportación a CSV de la comparativa de estrategias y de la trayectoria del plan.
+- Tests de las nuevas funciones del núcleo y de los dos CSV demo.
+
 - Repositorio git con historial y CI (`.github/workflows/ci.yml`) que corre los
   tests del núcleo en cada push.
 - Runner de tests `tests/testthat.R`.
