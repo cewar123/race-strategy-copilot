@@ -6,3 +6,6 @@ renv/autoloads/
 reports/*.pdf
 reports/*.html
 reports/*_files/
+
+.quarto/
+**/.quarto/

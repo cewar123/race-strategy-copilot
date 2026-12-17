@@ -9,7 +9,7 @@ format:
 params:
   laps_path: "data/demo/datos_sinteticos.csv"
   capacidad_l: 100
-  consumo_l_vuelta: 1.75
+  consumo_l_vuelta:
   perdida_parada_s: 25
   sc_cada_n_vueltas: 100
   sc_duracion_media_vueltas: 3
@@ -21,22 +21,37 @@ params:
   peso_auto_piloto_kg: 1200
   densidad_gasolina_kg_l: 0.74
   exponente_peso: 0.3
-  tiempo_optimo_s: 94
-  degradacion_s_vuelta: 0.07
+  tiempo_optimo_s:
+  degradacion_s_vuelta: 0
+  raiz_repo:
 execute:
   echo: false
   warning: false
 ---
 
 ```{r}
-knitr::opts_knit$set(root.dir = "..")
+# Raíz del repo: la app la pasa como parámetro porque renderiza una copia del
+# .qmd fuera de reports/; desde la CLI se deriva de la ubicación del informe.
+# Funciona con rutas absolutas, relativas y con espacios.
+raiz_repo <- if (!is.null(params$raiz_repo) && !is.na(params$raiz_repo)) {
+  normalizePath(params$raiz_repo, winslash = "/", mustWork = TRUE)
+} else {
+  normalizePath(file.path(dirname(knitr::current_input()), ".."),
+                winslash = "/", mustWork = TRUE)
+}
+knitr::opts_knit$set(root.dir = raiz_repo)
+source(file.path(raiz_repo, "R", "cargar_nucleo.R"), encoding = "UTF-8")
+cargar_nucleo(raiz_repo)
 ```
 
 ```{r}
-for (f in c("load.R", "fuel.R", "strategy.R", "tyres.R", "report.R")) {
-  source(file.path("R", f))
+# La app pasa los datos ya normalizados por RDS; desde la CLI se puede
+# apuntar a un CSV/Excel directamente.
+laps <- if (grepl("\\.rds$", params$laps_path, ignore.case = TRUE)) {
+  readRDS(params$laps_path)
+} else {
+  cargar_vueltas_csv(params$laps_path)
 }
-laps <- cargar_vueltas_csv(params$laps_path)
 resumen <- resumen_carrera(laps)
 consumo <- params$consumo_l_vuelta
 if (is.null(consumo) || length(consumo) == 0 || is.na(consumo)) {
@@ -46,13 +61,14 @@ desvio <- estimar_desvio_consumo_l_vuelta(laps)
 if (is.na(desvio)) desvio <- 0.05 * consumo
 vueltas_totales <- max(laps$vuelta)
 tiempo_base <- median(preparar_datos_neumaticos(laps)$tiempo_vuelta_s)
-escenarios <- escenarios_paradas(vueltas_totales, params$capacidad_l, consumo,
-                                 perdida_parada_s = params$perdida_parada_s,
-                                 reserva_l = params$reserva_l,
-                                 tiempo_extra_parada_s = params$tiempo_extra_parada_s)
-mc <- monte_carlo_escenarios(
-  vueltas_totales = vueltas_totales, capacidad_l = params$capacidad_l,
-  consumo_medio_l_vuelta = consumo, consumo_sd_l_vuelta = desvio,
+
+# Un solo objeto de parámetros para la simulación (igual que en la app):
+# añadir un parámetro no obliga a duplicarlo en cada llamada.
+parametros_mc <- list(
+  vueltas_totales = vueltas_totales,
+  capacidad_l = params$capacidad_l,
+  consumo_medio_l_vuelta = consumo,
+  consumo_sd_l_vuelta = desvio,
   perdida_parada_s = params$perdida_parada_s,
   sc_tasa_por_vuelta = 1 / params$sc_cada_n_vueltas,
   sc_duracion_media_vueltas = params$sc_duracion_media_vueltas,
@@ -64,10 +80,20 @@ mc <- monte_carlo_escenarios(
   peso_auto_piloto_kg = params$peso_auto_piloto_kg,
   densidad_gasolina_kg_l = params$densidad_gasolina_kg_l,
   exponente_peso = params$exponente_peso,
-  tiempo_optimo_s = params$tiempo_optimo_s,
+  tiempo_optimo_s = if (is.null(params$tiempo_optimo_s) || is.na(params$tiempo_optimo_s)) NA_real_ else params$tiempo_optimo_s,
   degradacion_s_vuelta = params$degradacion_s_vuelta,
-  tiempo_vuelta_base_s = tiempo_base, n_sim = 1000, semilla = 42
+  tiempo_vuelta_base_s = tiempo_base,
+  n_sim = CFG$n_sim,
+  semilla = CFG$semilla
 )
+
+escenarios <- escenarios_paradas(
+  vueltas_totales, params$capacidad_l, consumo,
+  perdida_parada_s = params$perdida_parada_s,
+  reserva_l = params$reserva_l,
+  tiempo_extra_parada_s = params$tiempo_extra_parada_s
+)
+mc <- do.call(monte_carlo_escenarios, parametros_mc)
 comparativa <- merge(escenarios, mc, by = "n_paradas", sort = FALSE)
 ajuste <- ajustar_degradacion(laps)
 ```
@@ -84,10 +110,14 @@ ajuste <- ajustar_degradacion(laps)
 
 ```{r}
 columnas <- c("n_paradas", "paradas_en_vuelta", "factible", "prob_acabar",
+              "prob_acabar_ic_inf", "prob_acabar_ic_sup",
               "riesgo_sin_combustible", "sc_eventos_esperados",
               "tiempo_total_mediana_s", "tiempo_total_p90_s")
 knitr::kable(comparativa[, columnas], digits = 3,
-             caption = "Escenarios de 1 a 3 paradas. 'factible' = el stint más largo cabe en el tanque (escenario medio).")
+             col.names = c("Paradas", "En vuelta", "Factible", "P(acabar)",
+                           "IC inf", "IC sup", "Riesgo seco", "SC esperados",
+                           "Tiempo med.", "P90"),
+             caption = "Escenarios de 1 a 3 paradas. 'Factible' = el stint más largo cabe en el tanque (escenario medio); los tiempos se resumen solo sobre las simulaciones que acaban.")
 ```
 
 ## Combustible restante por vuelta
@@ -121,7 +151,7 @@ if (!is.null(ajuste$modelo)) {
   caida <- vuelta_caida_rendimiento(ajuste, umbral_s = 1)
   cat(sprintf("\nDegradación estimada: %.3f s/vuelta. Caída de +1 s en la vuelta %s del stint.\n",
               ajuste$coef_degradacion_s_vuelta,
-              ifelse(is.na(caida), "— (no en 60 vueltas)", caida)))
+              ifelse(is.na(caida), "— (no en el rango)", caida)))
 } else {
   cat("Sin modelo ajustado: hacen falta más vueltas registradas.\n")
 }

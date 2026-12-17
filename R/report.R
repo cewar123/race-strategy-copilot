@@ -42,25 +42,49 @@ resumen_carrera <- function(df) {
 # Renderiza el .qmd a PDF. Los argumentos con espacios van entrecomillados:
 # system2() solo entrecomilla `command`, no `args`, y la ruta del repo los
 # tiene ("proyectos de carreras").
+#
+# Con `salida`, se copia el .qmd a su directorio y se renderiza ahí: Quarto
+# no acepta rutas en -o (solo un nombre de archivo). `raiz` es la raíz del
+# repo, que el .qmd necesita para localizar R/ cuando ya no vive en reports/.
 render_informe_pdf <- function(qmd = "reports/informe-post-carrera.qmd",
-                               parametros = list(), salida = NULL) {
+                               parametros = list(), salida = NULL, raiz = NULL) {
   if (Sys.which("quarto") == "") {
     stop("Quarto no está en el PATH: instálalo desde https://quarto.org para generar el PDF.")
   }
   if (!file.exists(qmd)) stop(sprintf("No existe el informe: %s", qmd))
 
-  args <- c("render", shQuote(qmd), "--to", "pdf")
+  if (!is.null(salida)) {
+    dir_render <- dirname(salida)
+    dir.create(dir_render, showWarnings = FALSE, recursive = TRUE)
+    qmd_render <- file.path(dir_render, basename(qmd))
+    if (!file.exists(qmd_render) ||
+        normalizePath(qmd) != normalizePath(qmd_render, mustWork = FALSE)) {
+      file.copy(qmd, qmd_render, overwrite = TRUE)
+    }
+    if (!is.null(raiz)) parametros$raiz_repo <- normalizePath(raiz, winslash = "/")
+    # Quarto resuelve -o respecto al directorio de trabajo: se renderiza
+    # desde el directorio de salida para que el PDF caiga donde se espera.
+    wd_previo <- getwd()
+    on.exit(setwd(wd_previo), add = TRUE)
+    setwd(dir_render)
+    args <- c("render", shQuote(basename(qmd_render)), "--to", "pdf",
+              "-o", shQuote(basename(salida)))
+  } else {
+    args <- c("render", shQuote(qmd), "--to", "pdf")
+  }
   for (nm in names(parametros)) {
     args <- c(args, "-P", shQuote(sprintf("%s=%s", nm, parametros[[nm]])))
   }
-  if (!is.null(salida)) args <- c(args, "-o", shQuote(salida))
 
   estado <- system2("quarto", args, stdout = TRUE, stderr = TRUE)
   codigo <- attr(estado, "status")
   if (!is.null(codigo) && codigo != 0) {
     stop(sprintf("Quarto falló (código %s).\n%s", codigo, paste(estado, collapse = "\n")))
   }
-  if (!is.null(salida)) return(salida)
+  if (!is.null(salida)) {
+    if (!file.exists(salida)) stop("Quarto terminó pero no se generó el PDF esperado.")
+    return(salida)
+  }
   sub("\\.qmd$", ".pdf", qmd)
 }
 
@@ -69,14 +93,14 @@ render_informe_pdf <- function(qmd = "reports/informe-post-carrera.qmd",
 # NULL si callr no está disponible (en ese caso renderiza en primer plano).
 iniciar_informe_pdf <- function(raiz, qmd, parametros, salida) {
   if (!requireNamespace("callr", quietly = TRUE)) {
-    render_informe_pdf(qmd, parametros = parametros, salida = salida)
+    render_informe_pdf(qmd, parametros = parametros, salida = salida, raiz = raiz)
     return(NULL)
   }
   callr::r_bg(
     function(raiz, qmd, parametros, salida) {
       source(file.path(raiz, "R", "cargar_nucleo.R"), encoding = "UTF-8")
       cargar_nucleo(raiz)
-      render_informe_pdf(qmd, parametros = parametros, salida = salida)
+      render_informe_pdf(qmd, parametros = parametros, salida = salida, raiz = raiz)
     },
     args = list(raiz = raiz, qmd = qmd, parametros = parametros, salida = salida),
     supervise = TRUE

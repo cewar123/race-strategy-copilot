@@ -5,7 +5,10 @@ de una carrera y devuelve un plan de paradas/combustible, riesgo estimado por
 simulación de escenarios, curva de degradación de neumáticos e informe PDF. Funciona con
 **solo tiempos de vuelta**; los sensores son opcionales.
 
-> Estado: MVP semana 1-2 (ver `MVP-BRIEF.md`). Vídeo de 2 minutos: pendiente.
+> Estado: MVP semana 1-2 (ver `MVP-BRIEF.md`). Tests del núcleo y de integración
+> de la app en verde, CI en `.github/workflows/ci.yml`. Vídeo de 2 minutos: pendiente.
+> Cambios recientes en `CHANGELOG.md` y decisiones de arquitectura en
+> `docs/decisiones.md`.
 
 ## Datos de demo (sintéticos)
 
@@ -24,6 +27,14 @@ CSV (o XLSX con el paquete `readxl`) con columnas en español. Obligatorias:
 `tiempo_acumulado_s` (se calcula si falta), `combustible_l`, `tipo_neumatico`,
 `temperatura_pista`, `presion_neumatico`, `flag`, `posicion`, `piloto`,
 `notas`. Plantilla lista para rellenar en `data/templates/laps_template.csv`.
+
+La ingesta tolera lo que exportan las herramientas reales: encabezados en
+inglés (`lap`, `lap_time`, `car`, `driver`, `fuel`, `tire`...), CSV con `;`,
+coma decimal (`58,25`), BOM/Latin-1 y tiempos en milisegundos (se convierten
+si la mediana supera una hora por vuelta). A cambio, rechaza con mensaje
+claro vueltas `< 1`, tiempos `<= 0` y vueltas duplicadas. Si el archivo trae
+varios coches o carreras, la app muestra un selector para elegir cuál
+analizar.
 
 ## Uso
 
@@ -48,8 +59,10 @@ $env:PATH = "C:\Program Files\R\R-4.6.2\bin;" + $env:PATH
 # 1) Restaurar el entorno desde renv.lock
 Rscript -e "renv::restore()"
 
-# 2) Tests del núcleo (paradas, consumo, simulación, regresión)
+# 2) Tests del núcleo + integración de la app (los de app se saltan sin shiny)
 Rscript -e "testthat::test_dir('tests/testthat')"
+#    o, equivalente:
+Rscript tests/testthat.R
 
 # 3) App Shiny (demo sintética por defecto; botón para cargar tu CSV)
 Rscript -e "shiny::runApp('app')"
@@ -107,7 +120,14 @@ pendiente de la regresión, respectivamente); el peso (1200 kg), la densidad
 actualiza solo al cambiar un dato. La simulación de escenarios es bajo demanda
 (botón «Recalcular simulación»): si cambias parámetros, el aviso marca
 los resultados como desactualizados hasta recalcular. Las simulaciones
-por escenario son configurables (500/1000/3000).
+por escenario son configurables (500/1000/3000) y la tabla muestra el
+intervalo de confianza del 95% de «probabilidad de acabar»; los tiempos
+(mediana y P90) se resumen solo sobre las simulaciones que terminan, no
+mezclando abandonos.
+
+**Informe:** el PDF se genera en segundo plano (`callr`) con Quarto desde
+`reports/informe-post-carrera.qmd`; la pestaña Informe muestra el progreso y
+habilita la descarga cuando el archivo existe, sin bloquear la sesión.
 
 ## Capturas
 
@@ -121,19 +141,30 @@ Capturas con la demo sintética (`data/demo/datos_sinteticos.csv`).
 
 | Ruta | Qué es |
 |---|---|
-| `R/load.R` | Ingesta CSV/Excel → data.frame normalizada (calcula acumulado y stint) |
-| `R/fuel.R` | Consumo estimado, stint planner y escenarios de paradas |
-| `R/strategy.R` | Simulación de escenarios de carrera (combustible + Safety Car) |
+| `R/cargar_nucleo.R` | Loader único del núcleo (lo usan app, tests e informe) |
+| `R/config.R` | Parámetros por defecto en un solo sitio (`CFG`) |
+| `R/load.R` | Ingesta CSV/Excel → data.frame normalizada (alias, unidades, validación) |
+| `R/fuel.R` | Consumo, trayectoria única de combustible y modelo de tiempo de vuelta |
+| `R/plan.R` | Plan personalizado: validación, resumen y construcción pura |
+| `R/simulation.R` | Simulación de escenarios (combustible + Safety Car) |
+| `R/strategy_search.R` | Presets de compuesto y buscador de estrategias |
 | `R/tyres.R` | Regresión de degradación de neumáticos |
-| `R/report.R` | Resumen de carrera y render del informe con Quarto |
-| `app/app.R` | Shiny, 3 vistas |
+| `R/report.R` | Resumen de carrera, formato y render del informe con Quarto |
+| `app/app.R` | Arranque de la app |
+| `app/ui.R`, `app/server.R` | UI y estado compartido |
+| `app/mod_plan.R` | Módulo del plan de paradas editable |
+| `app/mod_estrategia.R` | Vista Estrategia (simulación, KPIs, gráficos, sugerencia) |
+| `app/mod_neumaticos.R` | Vista Neumáticos |
+| `app/mod_informe.R` | Vista Informe (generación asíncrona del PDF) |
 | `data/demo/`, `data/templates/` | Demo sintética y plantilla para equipos |
 | `reports/informe-post-carrera.qmd` | Informe PDF |
-| `tests/testthat/` | Tests del núcleo |
+| `tests/testthat/` | Tests del núcleo y de integración de la app |
+| `.github/workflows/ci.yml` | CI: tests en cada push |
 
-El núcleo (`R/`) usa solo R base, así los tests corren sin instalar
-`tidyverse`; la app usa `shiny` + `bslib` + `plotly` (gráficos interactivos
-con comparativa de escenarios al pasar el cursor), y los tests `testthat`.
+El núcleo (`R/`) usa solo R base (más `stats`/`utils`/`tools`), así los tests
+corren sin instalar `tidyverse`; la app usa `shiny` + `bslib` + `plotly` +
+`fontawesome`, el informe `callr` (opcional: sin él se renderiza en primer
+plano) y los tests `testthat`.
 
 ## Reglas de trabajo (ver `PLAN.md` §8)
 

@@ -177,9 +177,11 @@ leer_csv_vueltas <- function(ruta) {
   df
 }
 
-cargar_vueltas_csv <- function(ruta) {
+cargar_vueltas_csv <- function(ruta, nombre = ruta) {
   if (!file.exists(ruta)) stop(sprintf("No existe el archivo: %s", ruta))
-  extension <- tolower(tools::file_ext(ruta))
+  # `nombre` = nombre original subido: el datapath de Shiny puede no
+  # conservar la extensión.
+  extension <- tolower(tools::file_ext(nombre))
   df <- switch(extension,
     csv = ,
     txt = leer_csv_vueltas(ruta),

@@ -1,0 +1,80 @@
+# Decisiones de arquitectura
+
+Registro breve de decisiones (estilo ADR) para que no se reviertan por
+descuido. Al cambiar una de estas reglas, actualizar aquí y en el
+`CHANGELOG.md`.
+
+## ADR-0001: el núcleo es R base, sin paquete R
+
+**Contexto:** el MVP es un conjunto de scripts R + Shiny, no una librería
+publicada. Convertirlo en paquete obligaría a roxygen/NAMESPACE e instalación
+en cada ejecución.
+
+**Decisión:** mantener `R/` como scripts con un loader único
+(`R/cargar_nucleo.R`) y `CFG` global (`R/config.R`). Las dependencias externas
+solo se usan con `requireNamespace()` (readxl, callr, shiny...).
+
+**Consecuencia:** si el proyecto crece (más de un consumidor del núcleo o se
+publica en CRAN), migrar a paquete. El loader centralizado hace esa migración
+barata.
+
+## ADR-0002: una única trayectoria de combustible
+
+**Contexto:** el plan determinista, el resumen del plan y la simulación
+calculaban el nivel de combustible por separado, con pequeñas diferencias de
+semántica.
+
+**Decisión:** `niveles_combustible()` en `R/fuel.R` es la única fuente.
+`combustible_restante_por_vuelta()` es un envoltorio de tabla y la simulación
+usa el vector directamente (con consumo y factor de SC por vuelta).
+
+**Consecuencia:** cualquier cambio de semántica (reserva, manera de recortar
+la carga al tanque) se hace una vez y afecta a todos por igual.
+
+## ADR-0003: app modular con un `parametros()` compartido
+
+**Contexto:** `app.R` monolítico, con lógica de negocio mezclada con UI y
+estado global ad hoc.
+
+**Decisión:** `server.R` calcula una lista reactiva `parametros()` (datos,
+consumo, modelo, compuestos, SC...) y los módulos (`mod_*`) la consumen.
+La clave de caché de la simulación se deriva de esa lista + `plan$clave`,
+no se enumeran inputs a mano.
+
+**Consecuencia:** añadir un parámetro al modelo no exige tocar la clave de
+caché ni cada vista. El estado del plan editable vive en `mod_plan` con
+`reactiveValues`.
+
+## ADR-0004: la simulación se recalcula solo a demanda
+
+**Contexto:** el Monte Carlo es lo caro; recalcularlo en cada cambio de slider
+congelaba la app.
+
+**Decisión:** se cachea y solo se recalcula con el botón `recalcular_mc`; el
+aviso de desactualizado compara `clave_mc()` con la clave del último cálculo.
+
+**Consecuencia:** la UI puede mostrar resultados antiguos de forma explícita;
+nunca en silencio.
+
+## ADR-0005: el informe se genera en segundo plano
+
+**Contexto:** Quarto + LaTeX tarda varios segundos y bloqueaba la sesión
+dentro de `downloadHandler`.
+
+**Decisión:** `iniciar_informe_pdf()` lanza el render con `callr::r_bg()`; la
+UI consulta el estado con `reactivePoll` y habilita la descarga cuando el PDF
+existe. Los datos viajan por RDS y la raíz del repo se pasa como parámetro.
+Sin `callr`, se renderiza en primer plano.
+
+**Consecuencia:** la generación no bloquea; el botón de descarga solo aparece
+cuando el archivo está listo.
+
+## ADR-0006: ingesta tolerante con lo raro, estricta con lo imposible
+
+**Decisión:** aceptar alias de columnas, `;`, coma decimal, Latin-1/BOM y
+milisegundos; rechazar vueltas `< 1`, tiempos `<= 0` y duplicados con un
+mensaje claro.
+
+**Consecuencia:** mejor un error explícito que una tabla silenciosamente mal
+interpretada. Las unidades en milisegundos se detectan por umbral (> 1 hora
+de mediana por vuelta), no por adivinar caso a caso.
