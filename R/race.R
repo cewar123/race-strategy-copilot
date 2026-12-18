@@ -53,6 +53,12 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
                           coste_aire_sucio_s = CFG$coste_aire_sucio_s,
                           dificultad_pista = CFG$dificultad_pista,
                           umbral_pegado_s = CFG$umbral_pegado_s,
+                          sc_tasa_por_vuelta = 0,
+                          sc_duracion_media_vueltas = CFG$sc_duracion_media_vueltas,
+                          sc_factor_consumo = CFG$sc_factor_consumo,
+                          perdida_parada_sc_s = CFG$perdida_parada_sc_s,
+                          sc_agrupa_s_por_vuelta = CFG$sc_agrupa_s_por_vuelta,
+                          sc_gap_objetivo_s = CFG$sc_gap_objetivo_s,
                           ritmo_extra_s_vuelta = 0,
                           n_sim = CFG$n_sim_duelo, semilla = CFG$semilla,
                           devolver_muestras = FALSE) {
@@ -66,6 +72,13 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
   if (escala_s <= 0 || dificultad_pista <= 0 || dificultad_pista > 1 ||
       umbral_pegado_s <= 0) {
     stop("Parámetros de adelantamiento inválidos (escala > 0, dificultad en (0,1], umbral > 0).")
+  }
+  if (is.na(sc_tasa_por_vuelta) || sc_tasa_por_vuelta < 0 || sc_tasa_por_vuelta > 1) {
+    stop("`sc_tasa_por_vuelta` debe estar en [0, 1].")
+  }
+  if (sc_duracion_media_vueltas <= 0 || sc_factor_consumo <= 0 || sc_factor_consumo > 1 ||
+      perdida_parada_sc_s < 0 || sc_agrupa_s_por_vuelta < 0 || sc_gap_objetivo_s < 0) {
+    stop("Parámetros de SC inválidos: duración > 0, factor en (0,1], pérdidas y agrupamiento >= 0.")
   }
   n_rivales <- max(1L, as.integer(n_rivales))
   paradas <- validar_paradas(paradas, vueltas_totales)
@@ -153,6 +166,7 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
   vueltas_detras <- integer(n_sim)
   tiempo_perdido <- numeric(n_sim)
   gap_final <- numeric(n_sim)
+  vueltas_sc <- integer(n_sim)
   gap_hist <- if (isTRUE(devolver_muestras)) {
     matrix(NA_real_, nrow = n_sim, ncol = vueltas_totales)
   } else {
@@ -160,10 +174,19 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
   }
 
   for (sim in seq_len(n_sim)) {
+    sc <- if (sc_tasa_por_vuelta > 0) {
+      .vueltas_sc(vueltas_totales, sc_tasa_por_vuelta, sc_duracion_media_vueltas)
+    } else {
+      list(activa = rep(FALSE, vueltas_totales), eventos = 0L)
+    }
+    activa <- sc$activa
+    vueltas_sc[sim] <- sum(activa)
+    factor_consumo <- ifelse(activa, sc_factor_consumo, 1)
+
     consumo <- pmax(stats::rnorm(vueltas_totales, consumo_medio_l_vuelta,
                                  consumo_sd_l_vuelta), 0.01)
     niveles <- niveles_combustible(vueltas_totales, capacidad_l, consumo,
-                                   paradas, cargas)
+                                   paradas, cargas, factor_consumo)
     tiempos_nos <- tiempo_vuelta_modelo(
       pmax(niveles[seq_len(vueltas_totales)], 0), modelo$vueltas_stint, peso_eff,
       densidad_gasolina_kg_l, exp_eff,
@@ -176,8 +199,10 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
     )
     tiempos_nos <- pmax(1, tiempos_nos - ritmo_extra_s_vuelta)
     if (length(paradas) > 0) {
+      bajo_sc_nos <- activa[paradas] | activa[pmin(paradas + 1L, vueltas_totales)]
       tiempos_nos[paradas] <- tiempos_nos[paradas] +
-        perdida_parada_s + tiempo_extra_parada_s
+        ifelse(bajo_sc_nos, perdida_parada_sc_s, perdida_parada_s) +
+        tiempo_extra_parada_s
     }
 
     # Rivales: ritmo incierto por coche (una realización por simulación) y
@@ -187,7 +212,10 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
       ritmo_j <- stats::rnorm(1, ritmo_rival, desvio_rival)
       t_j <- ritmo_j + deg_rival * (vueltas_stint_rival - 1)
       if (length(paradas_rival) > 0) {
-        t_j[paradas_rival] <- t_j[paradas_rival] + perdida_parada_s
+        bajo_sc_rival <- activa[paradas_rival] |
+          activa[pmin(paradas_rival + 1L, vueltas_totales)]
+        t_j[paradas_rival] <- t_j[paradas_rival] +
+          ifelse(bajo_sc_rival, perdida_parada_sc_s, perdida_parada_s)
       }
       tiempos_rival[j, ] <- pmax(1, t_j)
     }
@@ -197,26 +225,43 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
       gaps_iniciales
 
     delante <- rep(TRUE, n_rivales)
+    # Bajo SC el pelotón se junta: este offset mantiene esa compresión.
+    offset_rival <- numeric(n_rivales)
     cum_nos <- 0
     for (v in seq_len(vueltas_totales)) {
       # gap > 0 = el rival sigue delante (llegó antes a la vuelta v).
-      cum_rival_previo <- if (v == 1) -gaps_iniciales else cum_rival[, v - 1]
+      cum_rival_previo <- (if (v == 1) -gaps_iniciales else cum_rival[, v - 1]) +
+        offset_rival
       gaps <- ifelse(delante, cum_nos - cum_rival_previo, Inf)
       cerca <- min(gaps)
-      en_aire_sucio <- is.finite(cerca) && cerca > 0 && cerca < 1
+      en_aire_sucio <- is.finite(cerca) && cerca > 0 && cerca < 1 && !activa[v]
       t_efectiva <- tiempos_nos[v] + if (en_aire_sucio) coste_aire_sucio_s else 0
       if (en_aire_sucio) tiempo_perdido[sim] <- tiempo_perdido[sim] + coste_aire_sucio_s
       cum_nos <- cum_nos + t_efectiva
 
+      cum_rival_v <- cum_rival[, v] + offset_rival
+
+      # Agrupamiento bajo SC: acerca a todos los que están delante sin
+      # cambiar su orden relativo.
+      if (activa[v] && any(delante)) {
+        min_gap <- min(ifelse(delante, cum_nos - cum_rival_v, Inf))
+        compresion <- min(sc_agrupa_s_por_vuelta,
+                          max(0, min_gap - sc_gap_objetivo_s))
+        if (compresion > 0) {
+          offset_rival[delante] <- offset_rival[delante] + compresion
+          cum_rival_v <- cum_rival[, v] + offset_rival
+        }
+      }
+
       # Pase por boxes (undercut/overcut): si nuestro acumulado ya es menor
       # que el del rival, estamos por delante.
-      cum_rival_v <- cum_rival[, v]
       delante[delante & cum_rival_v >= cum_nos] <- FALSE
 
       if (any(delante)) {
         gaps_ahora <- ifelse(delante, cum_nos - cum_rival_v, Inf)
         j <- which.min(gaps_ahora)
-        if (gaps_ahora[j] <= umbral_pegado_s) {
+        # Bajo SC no se adelanta en pista; sí se puede ganar la posición en boxes.
+        if (gaps_ahora[j] <= umbral_pegado_s && !activa[v]) {
           vueltas_detras[sim] <- vueltas_detras[sim] + 1L
           delta_efectivo <- tiempos_rival[j, v] - t_efectiva
           if (stats::runif(1) < prob_pase(delta_efectivo, delta_umbral_s,
@@ -235,7 +280,7 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
     gap_final[sim] <- if (!any(delante)) {
       0
     } else {
-      min(ifelse(delante, cum_nos - cum_rival[, vueltas_totales], Inf))
+      min(ifelse(delante, cum_nos - (cum_rival[, vueltas_totales] + offset_rival), Inf))
     }
   }
 
@@ -250,6 +295,7 @@ simular_duelo <- function(vueltas_totales, capacidad_l, consumo_medio_l_vuelta,
     vueltas_detras_mediana = stats::median(vueltas_detras),
     tiempo_perdido_medio_s = mean(tiempo_perdido),
     gap_final_mediano_s = stats::median(gap_final),
+    sc_vueltas_esperadas = mean(vueltas_sc),
     n_sim = n_sim,
     stringsAsFactors = FALSE
   )

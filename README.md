@@ -143,11 +143,14 @@ de delante evoluciona con el ritmo de cada uno (y las paradas); cerca del rival
 se paga un coste de aire sucio y, pegado, se intenta el pase con
 `P = logística((delta_efectivo − umbral) / escala) × dificultad de pista`.
 Así, un plan «más rápido» que no logra pasar no sale mejor: queda atrapado.
-La pestaña muestra el gap por vuelta, la sensibilidad de P(adelantar) al delta,
-y un solver que encadena un duelo por posición ganada y busca por bisección el
-ritmo extra necesario para tu posición objetivo y confianza. Todos los
-parámetros (umbral, aire sucio, dificultad) son supuestos editables: sin datos
-de velocidad por curva no se pueden calibrar.
+El Safety Car entra en el duelo con los parámetros del panel izquierdo:
+agrupa el pelotón, abarata la parada y no permite pases en pista (sí ganar
+la posición en boxes). La pestaña muestra el gap por vuelta, la sensibilidad
+de P(adelantar) al delta, y un solver que encadena un duelo por posición
+ganada y busca por bisección el ritmo extra necesario para tu posición
+objetivo y confianza. Todos los parámetros (umbral, aire sucio, dificultad)
+son supuestos editables: sin datos de velocidad por curva no se pueden
+calibrar. El informe PDF incluye también el resumen del duelo.
 
 **Recálculo:** lo determinista (combustible, neumáticos, informe) se
 actualiza solo al cambiar un dato. La simulación de escenarios es bajo demanda

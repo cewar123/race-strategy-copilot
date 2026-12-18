@@ -11,7 +11,9 @@ El proyecto no publica versiones numeradas todavía (MVP en curso).
   `simular_duelo()` (gap en tiempo, aire sucio, pase probabilístico,
   undercut/overcut) y `delta_necesario()` (solver por bisección que encadena
   un duelo por posición). Incluye KPIs, gap por vuelta, curva de sensibilidad
-  y pruebas de las aproximaciones.
+  y pruebas de las aproximaciones. El Safety Car del panel entra en el duelo
+  (agrupamiento del pelotón, parada más barata bajo SC y sin pases en pista)
+  y el informe PDF incorpora el resumen del duelo.
 - `preparar_modelo_tiempo()` y `resolver_cargas()` en el núcleo como únicos
   sitios donde se indexan compuestos por stint y se deciden las cargas.
 - Segunda carrera demo (resistencia: 120 vueltas, 4 stints, 2 pilotos, 2 SC) y

@@ -24,6 +24,13 @@ params:
   tiempo_optimo_s:
   degradacion_s_vuelta: 0
   raiz_repo:
+  duelo_rival_ritmo:
+  duelo_prob_delante:
+  duelo_prob_ic_inf:
+  duelo_prob_ic_sup:
+  duelo_vueltas_detras:
+  duelo_tiempo_perdido:
+  duelo_gap_final:
 execute:
   echo: false
   warning: false
@@ -154,6 +161,35 @@ if (!is.null(ajuste$modelo)) {
               ifelse(is.na(caida), "— (no en el rango)", caida)))
 } else {
   cat("Sin modelo ajustado: hacen falta más vueltas registradas.\n")
+}
+```
+
+## Adelantamiento (duelo con el coche de delante)
+
+```{r}
+if (!is.null(params$duelo_prob_delante)) {
+  num <- function(x, d = NA_real_) {
+    if (is.null(x) || length(x) == 0 || is.na(x)) d else as.numeric(x)
+  }
+  knitr::kable(
+    data.frame(
+      Indicador = c("Ritmo rival (s/vuelta)", "Prob. de quedar delante",
+                    "IC 95% de la probabilidad", "Vueltas pegado (mediana)",
+                    "Tiempo perdido medio (s)", "Gap final mediano (s)"),
+      Valor = c(
+        sprintf("%.3f", num(params$duelo_rival_ritmo)),
+        sprintf("%.1f %%", 100 * num(params$duelo_prob_delante)),
+        sprintf("%.1f - %.1f %%", 100 * num(params$duelo_prob_ic_inf),
+                100 * num(params$duelo_prob_ic_sup)),
+        sprintf("%.0f", num(params$duelo_vueltas_detras)),
+        sprintf("%.1f", num(params$duelo_tiempo_perdido)),
+        sprintf("%.1f", num(params$duelo_gap_final))
+      )
+    ),
+    caption = "Duelo simulado con los parámetros de la app. Modelo en tiempo con supuestos de adelantamiento (no es una predicción)."
+  )
+} else {
+  cat("Duelo no incluido en este render (parámetros no disponibles).\n")
 }
 ```
 

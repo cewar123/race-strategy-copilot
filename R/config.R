@@ -72,7 +72,9 @@ parametros_default <- function() {
     gap_por_posicion_s = 1.0,             # gap medio entre posiciones
     rival_desvio_s = 0.3,                 # incertidumbre del ritmo rival
     rival_paradas = 2,
-    n_sim_duelo = 500
+    n_sim_duelo = 500,
+    sc_agrupa_s_por_vuelta = 5,           # el pelotón se junta bajo SC
+    sc_gap_objetivo_s = 1.0               # gap al que se agrupa bajo SC
   )
 }
 

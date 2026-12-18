@@ -41,7 +41,8 @@ mod_carrera_ui <- function(id) {
                           icon = fontawesome::fa("wand-magic-sparkles"),
                           class = "btn-outline-secondary btn-sm"),
       shiny::helpText("Supuestos editables: sin datos de velocidad por curva no se ",
-                      "pueden calibrar. Dificultad 0.3 ≈ callejero, 1 ≈ pista rápida.")
+                      "pueden calibrar. Dificultad 0.3 ≈ callejero, 1 ≈ pista rápida. ",
+                      "El Safety Car usa la frecuencia y la pérdida de parada del panel izquierdo.")
     ),
     bslib::layout_columns(
       col_widths = c(3, 3, 3, 3),
@@ -150,6 +151,11 @@ mod_carrera_server <- function(id, parametros, plan) {
         coste_aire_sucio_s = num_input(input$coste_aire_sucio_s, CFG$coste_aire_sucio_s),
         dificultad_pista = num_input(input$dificultad_pista, CFG$dificultad_pista),
         umbral_pegado_s = CFG$umbral_pegado_s,
+        # El SC reutiliza la configuración del panel izquierdo.
+        sc_tasa_por_vuelta = p$sc$tasa,
+        sc_duracion_media_vueltas = p$sc$duracion_media,
+        sc_factor_consumo = p$sc$factor_consumo,
+        perdida_parada_sc_s = p$sc$perdida_parada_s,
         n_sim = CFG$n_sim_duelo,
         semilla = CFG$semilla
       )
@@ -299,5 +305,8 @@ mod_carrera_server <- function(id, parametros, plan) {
                 100 * r$res$prob_actual, 100 * r$res$prob_alcanzada)
       )
     })
+
+    # Se expone para que otras vistas (informe) reutilicen el duelo actual.
+    parametros_duelo
   })
 }

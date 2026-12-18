@@ -75,6 +75,21 @@ test_that("devuelve muestras y trayectoria del gap cuando se pide", {
   expect_true(all(c("mediana", "p10", "p90") %in% names(det$trayectoria)))
 })
 
+test_that("bajo SC no se adelanta en pista y el pelotón se agrupa", {
+  rival_rapido <- list(gap_inicial_s = 1, ritmo_s = 90, desvio_s = 0, n_paradas = 1)
+  con_sc <- do.call(simular_duelo, args_duelo(
+    rival = rival_rapido, sc_tasa_por_vuelta = 1,
+    sc_duracion_media_vueltas = 5, n_sim = 50, semilla = 1
+  ))
+  sin_sc <- do.call(simular_duelo, args_duelo(
+    rival = rival_rapido, n_sim = 50, semilla = 1
+  ))
+  expect_equal(con_sc$prob_pasar_en_pista, 0)
+  expect_gt(con_sc$sc_vueltas_esperadas, 0)
+  # Bajo SC el gap se comprime: el rival rápido no se escapa.
+  expect_lt(con_sc$gap_final_mediano_s, sin_sc$gap_final_mediano_s)
+})
+
 args_duelo_medio <- function(...) {
   args_duelo(rival = list(gap_inicial_s = 1, ritmo_s = 97, desvio_s = 0,
                           n_paradas = 1), ...)

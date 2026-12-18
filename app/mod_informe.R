@@ -26,7 +26,7 @@ mod_informe_ui <- function(id) {
   )
 }
 
-mod_informe_server <- function(id, parametros, raiz) {
+mod_informe_server <- function(id, parametros, raiz, duelo = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
 
     output$tabla_resumen <- shiny::renderTable({
@@ -87,6 +87,29 @@ mod_informe_server <- function(id, parametros, raiz) {
         tiempo_optimo_s = if (is.na(m$tiempo_optimo_s)) num_input(p$tiempo_base, 90) else m$tiempo_optimo_s,
         degradacion_s_vuelta = num_input(m$degradacion_s_vuelta, 0)
       )
+
+      # Resumen del duelo para el PDF: se calcula aquí (en la app) y el .qmd
+      # solo lo presenta. Si algo falla, el informe sale sin esa sección.
+      resumen_duelo <- tryCatch({
+        if (is.null(duelo)) {
+          NULL
+        } else {
+          args <- duelo()
+          args$n_sim <- NULL
+          args$semilla <- NULL
+          do.call(simular_duelo, c(args, list(n_sim = 300)))
+        }
+      }, error = function(e) NULL)
+      if (!is.null(resumen_duelo)) {
+        parametros_qmd$duelo_rival_ritmo <- duelo()$rival$ritmo_s
+        parametros_qmd$duelo_prob_delante <- resumen_duelo$prob_objetivo
+        parametros_qmd$duelo_prob_ic_inf <- resumen_duelo$prob_objetivo_ic_inf
+        parametros_qmd$duelo_prob_ic_sup <- resumen_duelo$prob_objetivo_ic_sup
+        parametros_qmd$duelo_vueltas_detras <- resumen_duelo$vueltas_detras_mediana
+        parametros_qmd$duelo_tiempo_perdido <- resumen_duelo$tiempo_perdido_medio_s
+        parametros_qmd$duelo_gap_final <- resumen_duelo$gap_final_mediano_s
+      }
+
       proceso(iniciar_informe_pdf(raiz, qmd, parametros_qmd, salida))
       salida_pdf(salida)
     })
