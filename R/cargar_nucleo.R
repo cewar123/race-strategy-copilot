@@ -11,6 +11,7 @@ cargar_nucleo <- function(raiz = ".", envir = parent.frame()) {
     "fuel.R",            # consumo, trayectoria y modelo de tiempo
     "plan.R",            # plan personalizado (validación y resumen)
     "simulation.R",      # simulación de escenarios
+    "race.R",            # duelo con el de delante y solver de ritmo
     "strategy_search.R", # compuestos y buscador de estrategia
     "tyres.R",           # regresión de degradación
     "report.R"           # resumen y render del informe

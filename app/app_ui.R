@@ -203,6 +203,7 @@ ui <- bslib::page_navbar(
     )
   ),
   mod_estrategia_ui("estrategia"),
+  mod_carrera_ui("carrera"),
   mod_neumaticos_ui("neumaticos"),
   mod_comparador_ui("comparador"),
   mod_informe_ui("informe")

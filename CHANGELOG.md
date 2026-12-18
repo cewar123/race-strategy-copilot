@@ -7,6 +7,13 @@ El proyecto no publica versiones numeradas todavía (MVP en curso).
 
 ### Añadido
 
+- Vista **Carrera** con modelo de duelo y adelantamiento (`R/race.R`):
+  `simular_duelo()` (gap en tiempo, aire sucio, pase probabilístico,
+  undercut/overcut) y `delta_necesario()` (solver por bisección que encadena
+  un duelo por posición). Incluye KPIs, gap por vuelta, curva de sensibilidad
+  y pruebas de las aproximaciones.
+- `preparar_modelo_tiempo()` y `resolver_cargas()` en el núcleo como únicos
+  sitios donde se indexan compuestos por stint y se deciden las cargas.
 - Segunda carrera demo (resistencia: 120 vueltas, 4 stints, 2 pilotos, 2 SC) y
   selector de demo en la app.
 - Ayuda rápida en el sidebar y descarga de la plantilla CSV desde la app.

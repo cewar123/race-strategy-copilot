@@ -60,7 +60,19 @@ parametros_default <- function() {
 
     # Neumáticos / ingesta
     min_obs_regresion = 10,
-    max_vueltas_curva = 60
+    max_vueltas_curva = 60,
+
+    # Duelo con el coche de delante y adelantamientos (supuestos editables:
+    # sin datos de velocidad por curva no se pueden calibrar, solo exponer).
+    delta_umbral_adelantamiento_s = 0.4,  # delta para 50% de pase por vuelta
+    escala_adelantamiento_s = 0.15,       # sensibilidad de P(pase) al delta
+    coste_aire_sucio_s = 0.25,            # tiempo perdido por vuelta pegado
+    dificultad_pista = 0.7,               # 0.3 callejero ... 1.0 pista rápida
+    umbral_pegado_s = 0.5,                # gap para considerarse «pegado»
+    gap_por_posicion_s = 1.0,             # gap medio entre posiciones
+    rival_desvio_s = 0.3,                 # incertidumbre del ritmo rival
+    rival_paradas = 2,
+    n_sim_duelo = 500
   )
 }
 

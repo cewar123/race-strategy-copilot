@@ -120,6 +120,37 @@ vueltas_por_stint <- function(vueltas_totales, paradas = integer(0)) {
   v - cortes[idx]
 }
 
+# Parámetros del modelo de tiempo por vuelta listos para `tiempo_vuelta_modelo()`:
+# vuelta de stint y vectores por vuelta de offset/degradación/cliff. Único sitio
+# donde se indexan los compuestos por stint (lo usan plan, simulación y duelo).
+preparar_modelo_tiempo <- function(vueltas_totales, paradas = integer(0),
+                                   compuestos = NULL, degradacion_s_vuelta = 0) {
+  vueltas_stint <- vueltas_por_stint(vueltas_totales, paradas)
+  stint_id <- cumsum(c(TRUE, vueltas_stint[-1] == 1))
+  if (!is.null(compuestos)) {
+    if (nrow(compuestos) != length(paradas) + 1) {
+      stop("`compuestos` debe traer una fila por stint (paradas + 1).")
+    }
+    list(
+      vueltas_stint = vueltas_stint,
+      offset = compuestos$offset_s[stint_id],
+      degradacion = compuestos$degradacion_s_vuelta[stint_id],
+      cliff = compuestos$vuelta_cliff[stint_id],
+      salto = compuestos$salto_cliff_s[stint_id],
+      deg_cliff = compuestos$degradacion_cliff_s_vuelta[stint_id]
+    )
+  } else {
+    list(
+      vueltas_stint = vueltas_stint,
+      offset = 0,
+      degradacion = degradacion_s_vuelta,
+      cliff = Inf,
+      salto = 0,
+      deg_cliff = 0
+    )
+  }
+}
+
 # Tabla de escenarios equilibrados. `factible` exige que el stint más
 # largo quepa en el tanque (con la reserva indicada), escenario medio.
 escenarios_paradas <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
@@ -216,26 +247,9 @@ tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     }
   }
   tray <- tray[tray$vuelta <= vueltas_totales, , drop = FALSE]
-  tray$vueltas_stint <- vueltas_por_stint(vueltas_totales, paradas)
-
-  # Parámetros de compuesto por vuelta (un compuesto por stint si se dan).
-  stint_id <- cumsum(c(TRUE, tray$vueltas_stint[-1] == 1))
-  if (!is.null(compuestos)) {
-    if (nrow(compuestos) != length(paradas) + 1) {
-      stop("`compuestos` debe traer una fila por stint (paradas + 1).")
-    }
-    offset_v <- compuestos$offset_s[stint_id]
-    deg_v <- compuestos$degradacion_s_vuelta[stint_id]
-    cliff_v <- compuestos$vuelta_cliff[stint_id]
-    salto_v <- compuestos$salto_cliff_s[stint_id]
-    deg_cliff_v <- compuestos$degradacion_cliff_s_vuelta[stint_id]
-  } else {
-    offset_v <- 0
-    deg_v <- degradacion_s_vuelta
-    cliff_v <- Inf
-    salto_v <- 0
-    deg_cliff_v <- 0
-  }
+  modelo <- preparar_modelo_tiempo(vueltas_totales, paradas, compuestos,
+                                   degradacion_s_vuelta)
+  tray$vueltas_stint <- modelo$vueltas_stint
 
   if (!is.na(tiempo_optimo_s)) {
     if (is.na(peso_auto_piloto_kg) || peso_auto_piloto_kg <= 0) {
@@ -244,9 +258,12 @@ tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     tray$tiempo_vuelta_s <- tiempo_vuelta_modelo(
       tray$combustible_l, tray$vueltas_stint, peso_auto_piloto_kg,
       densidad_gasolina_kg_l, exponente_peso,
-      tiempo_optimo_s = tiempo_optimo_s, degradacion_s_vuelta = deg_v,
-      offset_compuesto_s = offset_v, vuelta_cliff = cliff_v,
-      salto_cliff_s = salto_v, degradacion_cliff_s_vuelta = deg_cliff_v
+      tiempo_optimo_s = tiempo_optimo_s,
+      degradacion_s_vuelta = modelo$degradacion,
+      offset_compuesto_s = modelo$offset,
+      vuelta_cliff = modelo$cliff,
+      salto_cliff_s = modelo$salto,
+      degradacion_cliff_s_vuelta = modelo$deg_cliff
     )
   } else {
     base <- if (is.na(tiempo_base_s)) 0 else tiempo_base_s
@@ -254,9 +271,12 @@ tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
       tray$combustible_l, tray$vueltas_stint,
       ifelse(is.na(peso_auto_piloto_kg), CFG$peso_auto_piloto_kg, peso_auto_piloto_kg),
       densidad_gasolina_kg_l, 0,
-      tiempo_optimo_s = base, degradacion_s_vuelta = deg_v,
-      offset_compuesto_s = offset_v, vuelta_cliff = cliff_v,
-      salto_cliff_s = salto_v, degradacion_cliff_s_vuelta = deg_cliff_v
+      tiempo_optimo_s = base,
+      degradacion_s_vuelta = modelo$degradacion,
+      offset_compuesto_s = modelo$offset,
+      vuelta_cliff = modelo$cliff,
+      salto_cliff_s = modelo$salto,
+      degradacion_cliff_s_vuelta = modelo$deg_cliff
     )
   }
   tiempo_vueltas <- sum(tray$tiempo_vuelta_s)
@@ -279,6 +299,27 @@ validar_paradas <- function(paradas, vueltas_totales) {
     stop("Las paradas deben ser vueltas crecientes entre 1 y ", vueltas_totales - 1, ".")
   }
   paradas
+}
+
+# Litros a añadir en cada parada según el modo de repostaje. Único sitio
+# donde vive esa regla (la usan la simulación y el duelo).
+resolver_cargas <- function(paradas, vueltas_totales, capacidad_l, consumo_l_vuelta,
+                            reserva_l = CFG$reserva_l,
+                            modo_repostaje = c("lleno", "justo", "manual"),
+                            repostajes_l = NULL) {
+  modo_repostaje <- match.arg(modo_repostaje)
+  if (modo_repostaje == "manual") {
+    if (is.null(repostajes_l) || length(repostajes_l) != length(paradas) ||
+        any(is.na(repostajes_l)) || any(repostajes_l < 0)) {
+      stop("`repostajes_l` debe traer un valor >= 0 por parada.")
+    }
+    return(as.numeric(repostajes_l))
+  }
+  if (modo_repostaje == "justo") {
+    return(repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
+                                consumo_l_vuelta, reserva_l, "justo"))
+  }
+  NULL  # "lleno": se rellena hasta arriba en cada parada
 }
 
 # Litros a añadir en cada parada según el modo de repostaje, con el consumo

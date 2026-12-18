@@ -256,6 +256,7 @@ server <- function(input, output, session) {
 
   mod_estrategia_server("estrategia", parametros = parametros, plan = plan,
                         aplicar = aplicar)
+  mod_carrera_server("carrera", parametros = parametros, plan = plan)
   mod_neumaticos_server("neumaticos", parametros = parametros, ajuste = ajuste)
   mod_comparador_server("comparador", datos = datos_validos)
   mod_informe_server("informe", parametros = parametros, raiz = raiz)

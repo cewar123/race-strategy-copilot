@@ -118,19 +118,9 @@ simular_escenario_mc <- function(n_paradas = 1, vueltas_totales, capacidad_l,
     modo_repostaje <- if (!is.null(repostajes_l)) "manual" else "lleno"
   }
   modo_repostaje <- match.arg(modo_repostaje, c("lleno", "justo", "manual"))
-  if (modo_repostaje == "manual" &&
-      (is.null(repostajes_l) || length(repostajes_l) != length(paradas) ||
-       any(repostajes_l < 0))) {
-    stop("`repostajes_l` debe traer un valor >= 0 por parada.")
-  }
-  cargas <- if (modo_repostaje == "manual") {
-    repostajes_l
-  } else if (modo_repostaje == "justo") {
-    repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
-                         consumo_medio_l_vuelta, reserva_l, "justo")
-  } else {
-    NULL  # "lleno": se rellena hasta arriba en cada parada (según consumo simulado)
-  }
+  cargas <- resolver_cargas(paradas, vueltas_totales, capacidad_l,
+                            consumo_medio_l_vuelta, reserva_l, modo_repostaje,
+                            repostajes_l)
   if (!is.na(tiempo_optimo_s) &&
       (is.na(peso_auto_piloto_kg) || peso_auto_piloto_kg <= 0 ||
        densidad_gasolina_kg_l <= 0 || tiempo_optimo_s <= 0)) {
@@ -138,25 +128,9 @@ simular_escenario_mc <- function(n_paradas = 1, vueltas_totales, capacidad_l,
   }
 
   # Todo lo dependiente del plan (no del azar) se calcula UNA vez fuera del
-  # bucle: sebelum esto se reconstruía en cada simulación.
-  vueltas_stint_plan <- vueltas_por_stint(vueltas_totales, paradas)
-  stint_id_plan <- cumsum(c(TRUE, vueltas_stint_plan[-1] == 1))
-  if (!is.null(compuestos)) {
-    if (nrow(compuestos) != length(paradas) + 1) {
-      stop("`compuestos` debe traer una fila por stint (paradas + 1).")
-    }
-    offset_v <- compuestos$offset_s[stint_id_plan]
-    deg_v <- compuestos$degradacion_s_vuelta[stint_id_plan]
-    cliff_v <- compuestos$vuelta_cliff[stint_id_plan]
-    salto_v <- compuestos$salto_cliff_s[stint_id_plan]
-    deg_cliff_v <- compuestos$degradacion_cliff_s_vuelta[stint_id_plan]
-  } else {
-    offset_v <- 0
-    deg_v <- degradacion_s_vuelta
-    cliff_v <- Inf
-    salto_v <- 0
-    deg_cliff_v <- 0
-  }
+  # bucle: antes se reconstruía en cada simulación.
+  modelo <- preparar_modelo_tiempo(vueltas_totales, paradas, compuestos,
+                                   degradacion_s_vuelta)
   t_opt_eff <- if (!is.na(tiempo_optimo_s)) {
     tiempo_optimo_s
   } else if (!is.na(tiempo_vuelta_base_s)) {
@@ -200,11 +174,14 @@ simular_escenario_mc <- function(n_paradas = 1, vueltas_totales, capacidad_l,
     sin_combustible[sim] <- any(nivel_fin_vuelta < reserva_l)
 
     tiempo_vueltas_sim <- sum(tiempo_vuelta_modelo(
-      pmax(niveles[seq_len(vueltas_totales)], 0), vueltas_stint_plan, peso_eff,
+      pmax(niveles[seq_len(vueltas_totales)], 0), modelo$vueltas_stint, peso_eff,
       densidad_gasolina_kg_l, exp_eff,
-      tiempo_optimo_s = t_opt_eff, degradacion_s_vuelta = deg_v,
-      offset_compuesto_s = offset_v, vuelta_cliff = cliff_v,
-      salto_cliff_s = salto_v, degradacion_cliff_s_vuelta = deg_cliff_v
+      tiempo_optimo_s = t_opt_eff,
+      degradacion_s_vuelta = modelo$degradacion,
+      offset_compuesto_s = modelo$offset,
+      vuelta_cliff = modelo$cliff,
+      salto_cliff_s = modelo$salto,
+      degradacion_cliff_s_vuelta = modelo$deg_cliff
     ))
     tiempo_total_s[sim] <- tiempo_vueltas_sim + perdida_paradas +
       vueltas_sc_total[sim] * sc_penalizacion_s_por_vuelta

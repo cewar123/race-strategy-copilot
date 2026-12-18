@@ -95,3 +95,21 @@ seguridad queda solo para factibilidad/riesgo y para calcular cargas del modo
 modelado. El nombre visible del parámetro es «Margen de seguridad» (el
 identificador interno sigue siendo `reserva_l` por compatibilidad de la
 interfaz de datos y del informe).
+
+## ADR-0008: el adelantamiento se modela en tiempo, con supuestos explícitos
+
+**Contexto:** sin datos de velocidad por curva ni GPS no se puede modelar un
+adelantamiento espacial, pero ignorar la posición haría que el simulador
+recomendara planes «rápidos en papel» imposibles de ejecutar en pista.
+
+**Decisión:** modelar el duelo como evolución del gap en tiempo. Cerca del
+rival se paga un coste de aire sucio y, pegado, `P(pase) = logística((delta −
+umbral)/escala) × dificultad`. Los parámetros (umbral, escala, aire sucio,
+dificultad) son supuestos editables en `CFG` y en la UI, y el resultado se
+presenta como escenario, no como predicción. El solver de posiciones encadena
+un duelo por posición (`n_rivales = k`) y biseca el ritmo extra: es una
+aproximación documentada hasta tener campo completo.
+
+**Consecuencia:** se puede comparar el valor de la posición y la ventana de
+boxes sin datos reales. La calibración llegará con datos de equipos; la
+estructura ya deja ese hueco.

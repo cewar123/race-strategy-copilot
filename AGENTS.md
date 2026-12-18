@@ -19,8 +19,8 @@
 ## Estructura actual (MVP-BRIEF §3)
 
 ```text
-R/  cargar_nucleo.R config.R load.R fuel.R plan.R simulation.R strategy_search.R tyres.R report.R
-app/  app.R app_ui.R app_server.R mod_plan.R mod_estrategia.R mod_neumaticos.R mod_comparador.R mod_informe.R
+R/  cargar_nucleo.R config.R load.R fuel.R plan.R simulation.R race.R strategy_search.R tyres.R report.R
+app/  app.R app_ui.R app_server.R mod_plan.R mod_estrategia.R mod_carrera.R mod_neumaticos.R mod_comparador.R mod_informe.R
 data/demo/  data/templates/laps_template.csv
 reports/informe-post-carrera.qmd
 tests/testthat/  (+ tests/testthat.R)

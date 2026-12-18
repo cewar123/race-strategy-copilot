@@ -26,8 +26,8 @@ entorno_app$ETIQUETAS_DEMO <- entorno_app$etiquetas_demo
 entorno_app$RUTA_DEMO <- entorno_app$RUTA_DEMOS[["sprint"]]
 
 for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
-                  "mod_neumaticos.R", "mod_comparador.R", "mod_informe.R",
-                  "app_ui.R", "app_server.R")) {
+                  "mod_carrera.R", "mod_neumaticos.R", "mod_comparador.R",
+                  "mod_informe.R", "app_ui.R", "app_server.R")) {
   source(file.path(raiz, "app", archivo), encoding = "UTF-8", local = entorno_app)
 }
 

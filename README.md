@@ -82,9 +82,11 @@ Rscript -e "shiny::runApp('app')"
 quarto render reports/informe-post-carrera.qmd --to pdf
 ```
 
-Las 4 vistas: **Estrategia** (escenarios de 1-3 paradas + simulación de riesgo y
+Las 5 vistas: **Estrategia** (escenarios de 1-3 paradas + simulación de riesgo y
 combustible restante por vuelta, con exportación de la comparativa y del plan a
-CSV), **Neumáticos** (regresión `tiempo_vuelta ~ vueltas_stint + temperatura +
+CSV), **Carrera** (duelo con el coche de delante: probabilidad de adelantar,
+aire sucio, undercut y solver de cuánto ritmo falta para ganar posiciones),
+**Neumáticos** (regresión `tiempo_vuelta ~ vueltas_stint + temperatura +
 combustible` con los datos disponibles, más consistencia del piloto, resumen por
 stint y tiempos por vuelta con el SC sombreado), **Comparador** (ritmo,
 consistencia y distribución de tiempos por coche/piloto, con la tabla de stints
@@ -136,6 +138,17 @@ auto-estiman de los datos si se dejan vacíos (percentil 5 en verde y
 pendiente de la regresión, respectivamente); el peso (1200 kg), la densidad
 (0.74 kg/l) y el exponente (0.3) son ajustables en el panel.
 
+**Carrera (adelantar):** el modelo es en tiempo, no espacial. El gap al coche
+de delante evoluciona con el ritmo de cada uno (y las paradas); cerca del rival
+se paga un coste de aire sucio y, pegado, se intenta el pase con
+`P = logística((delta_efectivo − umbral) / escala) × dificultad de pista`.
+Así, un plan «más rápido» que no logra pasar no sale mejor: queda atrapado.
+La pestaña muestra el gap por vuelta, la sensibilidad de P(adelantar) al delta,
+y un solver que encadena un duelo por posición ganada y busca por bisección el
+ritmo extra necesario para tu posición objetivo y confianza. Todos los
+parámetros (umbral, aire sucio, dificultad) son supuestos editables: sin datos
+de velocidad por curva no se pueden calibrar.
+
 **Recálculo:** lo determinista (combustible, neumáticos, informe) se
 actualiza solo al cambiar un dato. La simulación de escenarios es bajo demanda
 (botón «Recalcular simulación»): si cambias parámetros, el aviso marca
@@ -167,6 +180,7 @@ Capturas con la demo sintética (`data/demo/datos_sinteticos.csv`).
 | `R/fuel.R` | Consumo, trayectoria única de combustible y modelo de tiempo de vuelta |
 | `R/plan.R` | Plan personalizado: validación, resumen y construcción pura |
 | `R/simulation.R` | Simulación de escenarios (combustible + Safety Car) |
+| `R/race.R` | Duelo con el coche de delante, adelantamiento y solver de ritmo |
 | `R/strategy_search.R` | Presets de compuesto y buscador de estrategias |
 | `R/tyres.R` | Regresión de degradación de neumáticos |
 | `R/report.R` | Resumen de carrera, formato y render del informe con Quarto |
@@ -174,6 +188,7 @@ Capturas con la demo sintética (`data/demo/datos_sinteticos.csv`).
 | `app/app_ui.R`, `app/app_server.R` | UI y estado compartido |
 | `app/mod_plan.R` | Módulo del plan de paradas editable |
 | `app/mod_estrategia.R` | Vista Estrategia (simulación, KPIs, gráficos, sugerencia) |
+| `app/mod_carrera.R` | Vista Carrera (duelo, sensibilidad y solver de delta) |
 | `app/mod_neumaticos.R` | Vista Neumáticos |
 | `app/mod_comparador.R` | Vista Comparador (ritmo por coche/piloto) |
 | `app/mod_informe.R` | Vista Informe (generación asíncrona del PDF) |

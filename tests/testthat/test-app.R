@@ -10,8 +10,8 @@ test_that("la app completa arranca y calcula con la demo", {
   ETIQUETAS_DEMO <- etiquetas_demo
   RUTA_DEMO <- RUTA_DEMOS[["sprint"]]
   for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
-                    "mod_neumaticos.R", "mod_comparador.R", "mod_informe.R",
-                    "app_server.R")) {
+                    "mod_carrera.R", "mod_neumaticos.R", "mod_comparador.R",
+                    "mod_informe.R", "app_server.R")) {
     source(file.path(raiz, "app", archivo), local = TRUE, encoding = "UTF-8")
   }
 
@@ -34,7 +34,11 @@ test_that("la app completa arranca y calcula con la demo", {
       "plan-parada_lap_1" = 20, "plan-parada_lap_2" = 40,
       "plan-compuesto_stint_1" = "medio", "plan-compuesto_stint_2" = "medio",
       "plan-compuesto_stint_3" = "medio",
-      "estrategia-recalcular_mc" = 1
+      "estrategia-recalcular_mc" = 1,
+      "carrera-gap_inicial_s" = 1, "carrera-ritmo_rival_s" = 97,
+      "carrera-desvio_rival_s" = 0.2, "carrera-n_paradas_rival" = 1,
+      "carrera-delta_umbral_s" = 0.4, "carrera-coste_aire_sucio_s" = 0.25,
+      "carrera-dificultad_pista" = 0.7
     )
 
     expect_equal(nrow(parametros()$datos), 60)
@@ -59,6 +63,9 @@ test_that("la app completa arranca y calcula con la demo", {
     expect_error(invisible(output[["comparador-tabla_comparador"]]), NA)
     expect_error(invisible(output[["comparador-grafico_comparador"]]), NA)
     expect_error(invisible(output[["comparador-tabla_stints"]]), NA)
+    expect_error(invisible(output[["carrera-kpi_objetivo"]]), NA)
+    expect_error(invisible(output[["carrera-grafico_gap"]]), NA)
+    expect_error(invisible(output[["carrera-grafico_sensibilidad"]]), NA)
     expect_error(invisible(output[["informe-tabla_resumen"]]), NA)
 
     # El selector de demo cambia la fuente de datos.
