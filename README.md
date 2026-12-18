@@ -211,3 +211,5 @@ plano) y los tests `testthat`.
   recibirlos, y se publica solo el método, nunca sus datos.
 - El plan de combustible del escenario medio nunca debe dejar el tanque
   negativo (cubierto por tests).
+- Lo pendiente y las propuestas viven en `docs/roadmap.md`; las decisiones de
+  arquitectura en `docs/decisiones.md`; los cambios, en `CHANGELOG.md`.

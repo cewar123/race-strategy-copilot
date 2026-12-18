@@ -113,3 +113,21 @@ aproximación documentada hasta tener campo completo.
 **Consecuencia:** se puede comparar el valor de la posición y la ventana de
 boxes sin datos reales. La calibración llegará con datos de equipos; la
 estructura ya deja ese hueco.
+
+## ADR-0009: app.R es el único punto de entrada de la app
+
+**Contexto:** al dividir la app en módulos se crearon `app/ui.R` y
+`app/server.R`. Shiny interpreta esos nombres como el formato clásico de dos
+archivos: ignora `app.R` y carga `ui.R`/`server.R` en su propio entorno, sin
+las variables definidas en `app.R` (fallo real: «ETIQUETAS_DEMO no
+encontrado» al abrir la app).
+
+**Decisión:** `app.R` es el único punto de entrada; los archivos se llaman
+`app_ui.R`, `app_server.R` y `mod_*.R`, y se cargan explícitamente en un
+entorno propio (`entorno_app`) creado en `app.R`. No se depende de
+`parent.frame()`/`local = TRUE`, porque Shiny evalúa `app.R` dentro de
+`..stacktraceon..`.
+
+**Consecuencia:** un archivo nuevo de la app se añade a la lista de `app.R`
+(y a la prueba de integración). Nunca llamar `ui.R`/`server.R` a un archivo
+dentro del directorio de la app.
