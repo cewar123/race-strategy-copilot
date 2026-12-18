@@ -6,6 +6,51 @@ mod_neumaticos_ui <- function(id) {
   bslib::nav_panel(
     title = "Neumáticos",
     icon = fontawesome::fa("life-ring"),
+    bslib::card(
+      bslib::card_header(fontawesome::fa("sliders"),
+                         " Ajustes de neumáticos (se sincronizan con Estrategia)"),
+      bslib::layout_columns(
+        col_widths = c(4, 4, 4),
+        shiny::sliderInput(ns("umbral_caida_s"),
+                           "Pérdida para avisar de caída (s)",
+                           min = 0.5, max = 3.0, value = 1.0, step = 0.25),
+        shiny::numericInput(ns("deg_override"),
+                            "Desgaste manual (s/vuelta, vacío = auto)",
+                            value = NA_real_, min = 0, step = 0.01),
+        shiny::numericInput(ns("t_opt_override"),
+                            "Mejor vuelta posible (s, vacío = auto)",
+                            value = NA_real_, min = 10, step = 0.1),
+        fill = FALSE
+      ),
+      bslib::layout_columns(
+        col_widths = c(3, 3, 2, 2, 2),
+        shiny::numericInput(ns("delta_bm_edit"), "Blanda vs. media (s/v)",
+                            value = CFG$delta_blando_medio_s, min = 0, max = 1.5, step = 0.05),
+        shiny::numericInput(ns("delta_bd_edit"), "Blanda vs. dura (s/v)",
+                            value = CFG$delta_blando_duro_s, min = 0, max = 3, step = 0.05),
+        shiny::numericInput(ns("cliff_b_edit"), "Caída blanda (v.)",
+                            value = CFG$cliff_blando_vueltas, min = 1, max = 80, step = 1),
+        shiny::numericInput(ns("cliff_m_edit"), "Caída media (v.)",
+                            value = CFG$cliff_medio_vueltas, min = 1, max = 80, step = 1),
+        shiny::numericInput(ns("cliff_d_edit"), "Caída dura (v.)",
+                            value = CFG$cliff_duro_vueltas, min = 1, max = 80, step = 1),
+        fill = FALSE
+      ),
+      shiny::tags$div(
+        class = "d-flex gap-2 flex-wrap",
+        shiny::actionButton(ns("aplicar_ajustes_neum"),
+                            "Aplicar cambios a Estrategia",
+                            icon = fontawesome::fa("check"),
+                            class = "btn-primary btn-sm"),
+        shiny::actionButton(ns("reset_ajustes_neum"),
+                            "Volver a automático (mis datos)",
+                            icon = fontawesome::fa("rotate-left"),
+                            class = "btn-outline-light btn-sm")
+      ),
+      shiny::helpText("El deslizador de caída actualiza el aviso y la línea verde al instante. ",
+                      "Los demás valores se sincronizan con el panel izquierdo al pulsar «Aplicar cambios» ",
+                      "(la regresión observada debajo siempre refleja tus datos reales).")
+    ),
     bslib::layout_columns(
       col_widths = c(4, 4, 4),
       shiny::uiOutput(ns("kpi_degradacion")),
@@ -62,8 +107,60 @@ mod_neumaticos_ui <- function(id) {
   )
 }
 
-mod_neumaticos_server <- function(id, parametros, ajuste) {
+mod_neumaticos_server <- function(id, parametros, ajuste,
+                                  aplicar_ajustes = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
+
+    umbral_caida <- shiny::reactive(num_input(input$umbral_caida_s, 1.0))
+
+    # Mantiene los campos de la tarjeta sincronizados cuando el usuario cambia
+    # un preset o edita el acordeón del panel izquierdo.
+    shiny::observe({
+      pc <- parametros()$compuestos
+      if (is.null(pc)) return()
+      shiny::updateNumericInput(session, "delta_bm_edit", value = pc$delta_blando_medio_s)
+      shiny::updateNumericInput(session, "delta_bd_edit", value = pc$delta_blando_duro_s)
+      shiny::updateNumericInput(session, "cliff_b_edit", value = pc$cliff_blando_vueltas)
+      shiny::updateNumericInput(session, "cliff_m_edit", value = pc$cliff_medio_vueltas)
+      shiny::updateNumericInput(session, "cliff_d_edit", value = pc$cliff_duro_vueltas)
+    })
+
+    shiny::observeEvent(input$aplicar_ajustes_neum, {
+      if (is.null(aplicar_ajustes)) return()
+      aplicar_ajustes(list(
+        degradacion_s_vuelta = input$deg_override,
+        tiempo_optimo_s = input$t_opt_override,
+        delta_blando_medio_s = input$delta_bm_edit,
+        delta_blando_duro_s = input$delta_bd_edit,
+        cliff_blando_vueltas = input$cliff_b_edit,
+        cliff_medio_vueltas = input$cliff_m_edit,
+        cliff_duro_vueltas = input$cliff_d_edit
+      ))
+      shiny::showNotification(
+        "Ajustes de neumáticos aplicados y sincronizados con Estrategia.",
+        type = "message", duration = 4
+      )
+    })
+
+    shiny::observeEvent(input$reset_ajustes_neum, {
+      shiny::updateNumericInput(session, "deg_override", value = NA_real_)
+      shiny::updateNumericInput(session, "t_opt_override", value = NA_real_)
+      if (!is.null(aplicar_ajustes)) {
+        aplicar_ajustes(list(
+          degradacion_s_vuelta = NA_real_,
+          tiempo_optimo_s = NA_real_,
+          delta_blando_medio_s = CFG$delta_blando_medio_s,
+          delta_blando_duro_s = CFG$delta_blando_duro_s,
+          cliff_blando_vueltas = CFG$cliff_blando_vueltas,
+          cliff_medio_vueltas = CFG$cliff_medio_vueltas,
+          cliff_duro_vueltas = CFG$cliff_duro_vueltas
+        ))
+      }
+      shiny::showNotification(
+        "Valores restablecidos a estimación automática desde tus datos.",
+        type = "message", duration = 4
+      )
+    })
 
     consistencia <- shiny::reactive(resumen_consistencia(parametros()$datos))
 
@@ -163,13 +260,14 @@ mod_neumaticos_server <- function(id, parametros, ajuste) {
     })
 
     output$kpi_caida <- shiny::renderUI({
-      caida <- vuelta_caida_rendimiento(ajuste(), umbral_s = 1)
+      u <- umbral_caida()
+      caida <- vuelta_caida_rendimiento(ajuste(), umbral_s = u)
       bslib::value_box(
-        title = "Caída +1 s en la vuelta",
+        title = sprintf("Caída +%.2g s en la vuelta", u),
         value = if (is.na(caida)) "—" else as.character(caida),
         showcase = fontawesome::fa("circle-exclamation"),
         theme = "warning",
-        shiny::p("Vuelta del stint donde se pierde 1 s vs. el inicio")
+        shiny::p(sprintf("Vuelta del tramo donde se pierde %.2g s vs. el inicio", u))
       )
     })
 
@@ -227,7 +325,7 @@ mod_neumaticos_server <- function(id, parametros, ajuste) {
         }
       }
       formas <- list()
-      caida <- vuelta_caida_rendimiento(aj, umbral_s = 1)
+      caida <- vuelta_caida_rendimiento(aj, umbral_s = umbral_caida())
       if (!is.na(caida)) {
         formas <- list(list(type = "line", x0 = caida, x1 = caida,
                             y0 = min(base$tiempo_vuelta_s, na.rm = TRUE),
@@ -367,18 +465,19 @@ mod_neumaticos_server <- function(id, parametros, ajuste) {
                              sprintf(" Se necesitan al menos %d vueltas green con los predictores disponibles.",
                                      CFG$min_obs_regresion)))
       }
-      caida <- vuelta_caida_rendimiento(aj, umbral_s = 1)
+      u <- umbral_caida()
+      caida <- vuelta_caida_rendimiento(aj, umbral_s = u)
       shiny::tags$div(
         shiny::tags$p(aj$mensaje),
         shiny::tags$div(
           class = "recomendacion",
           shiny::tags$strong("Recomendación: "),
           if (is.na(caida)) {
-            sprintf("con el umbral de +1 s el neumático llega al final del stint sin caída crítica en %d vueltas.",
-                    CFG$max_vueltas_curva)
+            sprintf("con el umbral de +%.2g s el neumático llega al final del tramo sin caída crítica en %d vueltas.",
+                    u, CFG$max_vueltas_curva)
           } else {
-            sprintf("el rendimiento cae +1 s hacia la vuelta %d del stint: planificar el cambio antes de ese punto.",
-                    caida)
+            sprintf("el rendimiento cae +%.2g s hacia la vuelta %d del tramo: planificar el cambio antes de ese punto.",
+                    u, caida)
           }
         )
       )

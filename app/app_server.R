@@ -332,7 +332,32 @@ server <- function(input, output, session) {
                         aplicar = aplicar)
   parametros_duelo <- mod_carrera_server("carrera", parametros = parametros,
                                          plan = plan, datos_todos = datos_validos)
-  mod_neumaticos_server("neumaticos", parametros = parametros, ajuste = ajuste)
+  aplicar_ajustes_neumaticos <- function(vals) {
+    if ("degradacion_s_vuelta" %in% names(vals)) {
+      shiny::updateNumericInput(session, "degradacion_s_vuelta", value = vals$degradacion_s_vuelta)
+    }
+    if ("tiempo_optimo_s" %in% names(vals)) {
+      shiny::updateNumericInput(session, "tiempo_optimo_s", value = vals$tiempo_optimo_s)
+    }
+    if (!is.null(vals$delta_blando_medio_s) && !is.na(vals$delta_blando_medio_s)) {
+      shiny::updateSliderInput(session, "delta_blando_medio_s", value = vals$delta_blando_medio_s)
+    }
+    if (!is.null(vals$delta_blando_duro_s) && !is.na(vals$delta_blando_duro_s)) {
+      shiny::updateSliderInput(session, "delta_blando_duro_s", value = vals$delta_blando_duro_s)
+    }
+    if (!is.null(vals$cliff_blando_vueltas) && !is.na(vals$cliff_blando_vueltas)) {
+      shiny::updateNumericInput(session, "cliff_blando_vueltas", value = vals$cliff_blando_vueltas)
+    }
+    if (!is.null(vals$cliff_medio_vueltas) && !is.na(vals$cliff_medio_vueltas)) {
+      shiny::updateNumericInput(session, "cliff_medio_vueltas", value = vals$cliff_medio_vueltas)
+    }
+    if (!is.null(vals$cliff_duro_vueltas) && !is.na(vals$cliff_duro_vueltas)) {
+      shiny::updateNumericInput(session, "cliff_duro_vueltas", value = vals$cliff_duro_vueltas)
+    }
+  }
+
+  mod_neumaticos_server("neumaticos", parametros = parametros, ajuste = ajuste,
+                        aplicar_ajustes = aplicar_ajustes_neumaticos)
   mod_comparador_server("comparador", datos = datos_validos)
   mod_informe_server("informe", parametros = parametros, plan = plan,
                      raiz = raiz, duelo = parametros_duelo)
