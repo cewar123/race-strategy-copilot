@@ -10,7 +10,11 @@ resumir_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
                          reserva_l = CFG$reserva_l,
                          perdida_parada_s = CFG$perdida_parada_s,
                          tiempo_extra_parada_s = CFG$tiempo_extra_parada_s,
-                         modo_repostaje = NULL) {
+                         modo_repostaje = NULL,
+                         combustible_inicial_l = capacidad_l) {
+  if (is.null(combustible_inicial_l) || is.na(combustible_inicial_l)) {
+    combustible_inicial_l <- capacidad_l
+  }
   if (is.null(modo_repostaje)) {
     modo_repostaje <- if (!is.null(repostajes_l)) "manual" else "lleno"
   }
@@ -23,10 +27,12 @@ resumir_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     }
   } else {
     repostajes_l <- repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
-                                         consumo_l_vuelta, reserva_l, modo_repostaje)
+                                         consumo_l_vuelta, reserva_l, modo_repostaje,
+                                         combustible_inicial_l = combustible_inicial_l)
   }
   trayectoria <- combustible_restante_por_vuelta(
-    vueltas_totales, capacidad_l, consumo_l_vuelta, paradas, repostajes_l
+    vueltas_totales, capacidad_l, consumo_l_vuelta, paradas, repostajes_l,
+    combustible_inicial_l = combustible_inicial_l
   )
   cortes <- c(0, paradas, vueltas_totales)
   largos <- diff(cortes)
@@ -85,7 +91,11 @@ construir_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
                            params_compuestos = list(),
                            reserva_l = CFG$reserva_l,
                            perdida_parada_s = CFG$perdida_parada_s,
-                           tiempo_extra_parada_s = CFG$tiempo_extra_parada_s) {
+                           tiempo_extra_parada_s = CFG$tiempo_extra_parada_s,
+                           combustible_inicial_l = capacidad_l) {
+  if (is.null(combustible_inicial_l) || is.na(combustible_inicial_l)) {
+    combustible_inicial_l <- capacidad_l
+  }
   paradas <- suppressWarnings(as.integer(round(paradas)))
   n_stints <- length(paradas) + 1L
   nombres <- compuestos_nombres
@@ -106,6 +116,7 @@ construir_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     list(
       valido = TRUE,
       modo_repostaje = modo_repostaje,
+      combustible_inicial_l = combustible_inicial_l,
       paradas = validar_paradas(paradas, vueltas_totales),
       repostajes_l = repostajes_l,
       compuestos = compuestos,
@@ -115,13 +126,16 @@ construir_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
         paradas = paradas, repostajes_l = repostajes_l,
         modo_repostaje = modo_repostaje, reserva_l = reserva_l,
         perdida_parada_s = perdida_parada_s,
-        tiempo_extra_parada_s = tiempo_extra_parada_s
+        tiempo_extra_parada_s = tiempo_extra_parada_s,
+        combustible_inicial_l = combustible_inicial_l
       )
     ),
     error = function(e) {
       list(
         valido = FALSE, mensaje = conditionMessage(e),
-        modo_repostaje = modo_repostaje, paradas = paradas,
+        modo_repostaje = modo_repostaje,
+        combustible_inicial_l = combustible_inicial_l,
+        paradas = paradas,
         repostajes_l = repostajes_l, compuestos = compuestos,
         nombres_compuestos = nombres
       )
@@ -133,6 +147,7 @@ construir_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
 clave_plan <- function(plan) {
   if (is.null(plan)) return("")
   paste(plan$modo_repostaje,
+        plan$combustible_inicial_l,
         paste(plan$paradas, collapse = ","),
         paste(plan$repostajes_l, collapse = ","),
         paste(plan$nombres_compuestos, collapse = ","),

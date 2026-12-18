@@ -1,0 +1,7 @@
+renv/library/
+renv/staging/
+.Rproj.user/
+.git/
+docs/capturas/
+*.Rcheck/
+*.tar.gz

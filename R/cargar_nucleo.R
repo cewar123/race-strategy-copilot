@@ -7,6 +7,7 @@
 cargar_nucleo <- function(raiz = ".", envir = parent.frame()) {
   archivos <- c(
     "config.R",          # CFG: parámetros por defecto
+    "domain.R",          # constructores S3 y presets por categoría
     "load.R",            # ingesta y normalización
     "fuel.R",            # consumo, trayectoria y modelo de tiempo
     "plan.R",            # plan personalizado (validación y resumen)

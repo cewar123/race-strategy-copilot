@@ -4,8 +4,8 @@
 # plan y la simulación: así las tres no pueden divergir.
 
 # Consumos por vuelta desde `combustible_l` al inicio de cada vuelta.
-# Excluye saltos de repostaje (consumo <= 0), vueltas no consecutivas y,
-# si hay `flag`, las vueltas que no son verdes.
+# Excluye saltos de repostaje (consumo <= 0), vueltas no consecutivas,
+# vueltas de box detectadas y, si hay `flag`, las vueltas que no son verdes.
 consumos_por_vuelta <- function(df) {
   if (!"combustible_l" %in% names(df)) return(numeric(0))
   consumos <- numeric(0)
@@ -13,13 +13,44 @@ consumos_por_vuelta <- function(df) {
     d <- df[idx, , drop = FALSE]
     d <- d[!is.na(d$combustible_l), , drop = FALSE]
     if ("flag" %in% names(d)) d <- d[es_vuelta_verde(d$flag), , drop = FALSE]
+    if ("es_pit_lap" %in% names(d)) d <- d[!isTRUE_vec(d$es_pit_lap), , drop = FALSE]
     if (nrow(d) < 2) next
+    d <- d[order(d$vuelta), , drop = FALSE]
     consecutivas <- diff(d$vuelta) == 1
     consumo <- -diff(d$combustible_l)
     consumos <- c(consumos, consumo[consecutivas])
   }
   consumos <- consumos[consumos > 0 & consumos <= CFG$max_consumo_l_vuelta]
   consumos
+}
+
+isTRUE_vec <- function(x) !is.na(x) & as.logical(x)
+
+# Estimación de consumo por coche (evita mezclar coches distintos en un CSV
+# multi-coche).
+estimar_consumo_por_coche <- function(df) {
+  vacio <- data.frame(
+    carrera_id = character(0), coche = character(0),
+    consumo_mediana_l_vuelta = numeric(0), consumo_sd_l_vuelta = numeric(0),
+    n_pares = integer(0), stringsAsFactors = FALSE
+  )
+  if (!"combustible_l" %in% names(df) || nrow(df) == 0) return(vacio)
+  grupos <- split(seq_len(nrow(df)), list(df$carrera_id, df$coche), drop = TRUE)
+  filas <- lapply(grupos, function(idx) {
+    d <- df[idx, , drop = FALSE]
+    c_vec <- consumos_por_vuelta(d)
+    data.frame(
+      carrera_id = d$carrera_id[1],
+      coche = d$coche[1],
+      consumo_mediana_l_vuelta = if (length(c_vec) >= 3) stats::median(c_vec) else NA_real_,
+      consumo_sd_l_vuelta = if (length(c_vec) >= 3) stats::sd(c_vec) else NA_real_,
+      n_pares = length(c_vec),
+      stringsAsFactors = FALSE
+    )
+  })
+  res <- do.call(rbind, filas)
+  rownames(res) <- NULL
+  res
 }
 
 # Consumo medio (l/vuelta); NA_real_ si no hay datos suficientes.
@@ -60,17 +91,33 @@ paradas_equilibradas <- function(vueltas_totales, n_paradas) {
 # - `consumo`: escalar (plan determinista) o vector por vuelta (simulación).
 # - `factor_consumo`: multiplicador por vuelta (p. ej. bajo Safety Car).
 # - `repostajes_l`: litros añadidos en cada parada; NULL = llenar el tanque.
+# - `combustible_inicial_l`: carga al inicio de carrera (por defecto lleno).
 # - No se acota a cero: un valor negativo es la señal de plan inviable.
 niveles_combustible <- function(vueltas_totales, capacidad_l, consumo,
                                 paradas = integer(0), repostajes_l = NULL,
-                                factor_consumo = NULL) {
+                                factor_consumo = NULL,
+                                combustible_inicial_l = capacidad_l) {
   vueltas_totales <- as.integer(vueltas_totales)
-  if (vueltas_totales < 1) stop("`vueltas_totales` debe ser >= 1.")
+  if (is.na(vueltas_totales) || vueltas_totales < 1) {
+    stop("`vueltas_totales` debe ser >= 1.")
+  }
+  if (is.na(capacidad_l) || capacidad_l <= 0) {
+    stop("`capacidad_l` debe ser > 0.")
+  }
+  if (is.null(combustible_inicial_l) || is.na(combustible_inicial_l)) {
+    combustible_inicial_l <- capacidad_l
+  }
+  if (combustible_inicial_l <= 0 || combustible_inicial_l > capacidad_l) {
+    stop("`combustible_inicial_l` debe estar en (0, capacidad_l].")
+  }
   paradas <- as.integer(paradas)
   if (!is.null(repostajes_l) && length(repostajes_l) != length(paradas)) {
     stop("`repostajes_l` debe traer un valor por parada.")
   }
   consumo <- rep_len(as.numeric(consumo), vueltas_totales)
+  if (any(is.na(consumo)) || any(consumo < 0)) {
+    stop("`consumo` debe ser num\u00e9rico >= 0.")
+  }
   factor_consumo <- if (is.null(factor_consumo)) {
     rep(1, vueltas_totales)
   } else {
@@ -78,7 +125,7 @@ niveles_combustible <- function(vueltas_totales, capacidad_l, consumo,
   }
   indice_parada <- match(seq_len(vueltas_totales), paradas)
   niveles <- numeric(vueltas_totales + 1)
-  nivel <- as.numeric(capacidad_l)
+  nivel <- as.numeric(combustible_inicial_l)
   for (v in seq_len(vueltas_totales)) {
     niveles[v] <- nivel
     nivel <- nivel - consumo[v] * factor_consumo[v]
@@ -100,9 +147,11 @@ niveles_combustible <- function(vueltas_totales, capacidad_l, consumo,
 combustible_restante_por_vuelta <- function(vueltas_totales, capacidad_l,
                                             consumo_l_vuelta, paradas,
                                             repostajes_l = NULL,
-                                            factor_consumo = NULL) {
+                                            factor_consumo = NULL,
+                                            combustible_inicial_l = capacidad_l) {
   niveles <- niveles_combustible(vueltas_totales, capacidad_l, consumo_l_vuelta,
-                                 paradas, repostajes_l, factor_consumo)
+                                 paradas, repostajes_l, factor_consumo,
+                                 combustible_inicial_l = combustible_inicial_l)
   data.frame(
     vuelta = seq_len(vueltas_totales + 1),
     combustible_l = niveles,
@@ -157,20 +206,27 @@ escenarios_paradas <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
                                perdida_parada_s = CFG$perdida_parada_s,
                                reserva_l = CFG$reserva_l,
                                tiempo_extra_parada_s = CFG$tiempo_extra_parada_s,
-                               n_paradas = CFG$escenarios_base) {
-  if (vueltas_totales < 1 || capacidad_l <= 0 || consumo_l_vuelta <= 0) {
+                               n_paradas = CFG$escenarios_base,
+                               combustible_inicial_l = capacidad_l) {
+  if (is.na(vueltas_totales) || vueltas_totales < 1 ||
+      is.na(capacidad_l) || capacidad_l <= 0 ||
+      is.na(consumo_l_vuelta) || consumo_l_vuelta <= 0) {
     stop("`vueltas_totales`, `capacidad_l` y `consumo_l_vuelta` deben ser positivos.")
+  }
+  if (is.null(combustible_inicial_l) || is.na(combustible_inicial_l)) {
+    combustible_inicial_l <- capacidad_l
   }
   filas <- lapply(n_paradas, function(np) {
     paradas <- paradas_equilibradas(vueltas_totales, np)
     largos <- diff(c(0, paradas, vueltas_totales))
     combustible_stint <- largos * consumo_l_vuelta
+    limites <- c(combustible_inicial_l, rep(capacidad_l, length(largos) - 1L))
     data.frame(
       n_paradas = length(paradas),
       vueltas_por_stint_max = max(largos),
       combustible_por_stint_max_l = max(combustible_stint),
       combustible_total_l = vueltas_totales * consumo_l_vuelta,
-      factible = max(combustible_stint) <= (capacidad_l - reserva_l),
+      factible = all(combustible_stint <= (limites - reserva_l)),
       tiempo_perdido_paradas_s = length(paradas) * (perdida_parada_s + tiempo_extra_parada_s),
       paradas_en_vuelta = paste(paradas, collapse = ", "),
       stringsAsFactors = FALSE
@@ -197,6 +253,9 @@ tiempo_vuelta_modelo <- function(combustible_l, vueltas_stint, peso_auto_piloto_
   combustible_l <- pmax(combustible_l, 0)
   masa_total <- peso_auto_piloto_kg + combustible_l * densidad_gasolina_kg_l
   masa_ref <- peso_auto_piloto_kg + combustible_referencia_l * densidad_gasolina_kg_l
+  if (any(!is.finite(masa_ref)) || any(masa_ref <= 0)) {
+    stop("La masa de referencia del coche debe ser > 0.")
+  }
   # Caída abrupta (cliff): tras `vuelta_cliff` del stint hay un salto y la
   # degradación se acelera. Es el paso de "usable" a "roto" sin término medio.
   sobre_cliff <- pmax(0, vueltas_stint - vuelta_cliff)
@@ -223,8 +282,12 @@ tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
                               densidad_gasolina_kg_l = CFG$densidad_gasolina_kg_l,
                               exponente_peso = CFG$exponente_peso,
                               degradacion_s_vuelta = 0, compuestos = NULL,
-                              trayectoria = NULL) {
+                              trayectoria = NULL,
+                              combustible_inicial_l = capacidad_l) {
   paradas <- validar_paradas(paradas, vueltas_totales)
+  if (is.null(combustible_inicial_l) || is.na(combustible_inicial_l)) {
+    combustible_inicial_l <- capacidad_l
+  }
   if (is.null(trayectoria)) {
     if (is.null(modo_repostaje)) {
       modo_repostaje <- if (!is.null(repostajes_l)) "manual" else "lleno"
@@ -232,10 +295,12 @@ tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     modo_repostaje <- match.arg(modo_repostaje, c("lleno", "justo", "manual"))
     if (modo_repostaje != "manual") {
       repostajes_l <- repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
-                                           consumo_l_vuelta, reserva_l, modo_repostaje)
+                                           consumo_l_vuelta, reserva_l, modo_repostaje,
+                                           combustible_inicial_l = combustible_inicial_l)
     }
     tray <- combustible_restante_por_vuelta(vueltas_totales, capacidad_l,
-                                           consumo_l_vuelta, paradas, repostajes_l)
+                                           consumo_l_vuelta, paradas, repostajes_l,
+                                           combustible_inicial_l = combustible_inicial_l)
   } else {
     if (!all(c("vuelta", "combustible_l") %in% names(trayectoria))) {
       stop("`trayectoria` debe traer columnas 'vuelta' y 'combustible_l'.")
@@ -306,7 +371,8 @@ validar_paradas <- function(paradas, vueltas_totales) {
 resolver_cargas <- function(paradas, vueltas_totales, capacidad_l, consumo_l_vuelta,
                             reserva_l = CFG$reserva_l,
                             modo_repostaje = c("lleno", "justo", "manual"),
-                            repostajes_l = NULL) {
+                            repostajes_l = NULL,
+                            combustible_inicial_l = capacidad_l) {
   modo_repostaje <- match.arg(modo_repostaje)
   if (modo_repostaje == "manual") {
     if (is.null(repostajes_l) || length(repostajes_l) != length(paradas) ||
@@ -317,7 +383,8 @@ resolver_cargas <- function(paradas, vueltas_totales, capacidad_l, consumo_l_vue
   }
   if (modo_repostaje == "justo") {
     return(repostajes_para_plan(paradas, vueltas_totales, capacidad_l,
-                                consumo_l_vuelta, reserva_l, "justo"))
+                                consumo_l_vuelta, reserva_l, "justo",
+                                combustible_inicial_l = combustible_inicial_l))
   }
   NULL  # "lleno": se rellena hasta arriba en cada parada
 }
@@ -328,14 +395,18 @@ resolver_cargas <- function(paradas, vueltas_totales, capacidad_l, consumo_l_vue
 # siguiente parada/meta y no cargar combustible muerto toda la carrera.
 repostajes_para_plan <- function(paradas, vueltas_totales, capacidad_l,
                                  consumo_l_vuelta, reserva_l = CFG$reserva_l,
-                                 modo = c("lleno", "justo")) {
+                                 modo = c("lleno", "justo"),
+                                 combustible_inicial_l = capacidad_l) {
   modo <- match.arg(modo)
   paradas <- validar_paradas(paradas, vueltas_totales)
   if (length(paradas) == 0) return(numeric(0))
+  if (is.null(combustible_inicial_l) || is.na(combustible_inicial_l)) {
+    combustible_inicial_l <- capacidad_l
+  }
   cortes <- c(0, paradas, vueltas_totales)
   largos <- diff(cortes)
   cargas <- numeric(length(paradas))
-  nivel <- capacidad_l  # al inicio de la carrera el tanque va lleno
+  nivel <- as.numeric(combustible_inicial_l)
   for (i in seq_along(paradas)) {
     llegada <- nivel - largos[i] * consumo_l_vuelta
     objetivo <- if (modo == "lleno") {

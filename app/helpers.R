@@ -1,5 +1,24 @@
 # Helpers de la app (se cargan antes que los módulos).
 
+# Tema oscuro uniforme para todos los gráficos Plotly: garantiza contraste en
+# tooltips (`x unified` usa fondo claro por defecto si no se fija `hoverlabel`).
+aplicar_tema_plotly <- function(p, ...) {
+  plotly::layout(
+    p,
+    ...,
+    paper_bgcolor = "rgba(0,0,0,0)",
+    plot_bgcolor = "rgba(0,0,0,0)",
+    font = list(color = "#dee2e6"),
+    hoverlabel = list(
+      bgcolor = "#1c2127",
+      bordercolor = "#495057",
+      font = list(color = "#f8f9fa", size = 12)
+    ),
+    margin = list(t = 58, b = 45, l = 65, r = 20)
+  ) |>
+    plotly::config(displaylogo = FALSE, responsive = TRUE)
+}
+
 # Valor numérico seguro para inputs que pueden llegar NULL/NA mientras
 # Shiny aún no ha enviado el valor al servidor.
 num_input <- function(x, defecto) {
@@ -15,6 +34,7 @@ etiqueta_compuesto <- function(x) {
 # función update_* usar al restaurar). El plan de paradas se guarda aparte.
 CAMPOS_SESION <- c(
   capacidad_l = "numeric",
+  combustible_inicial_l = "numeric",
   consumo_manual = "numeric",
   usar_consumo_estimado = "checkbox",
   vueltas_totales = "numeric",
@@ -52,7 +72,8 @@ sesion_actual <- function(input, plan = NULL) {
          modo_repostaje = plan$modo_repostaje,
          paradas = plan$paradas,
          compuestos = plan$nombres_compuestos,
-         repostajes_l = plan$repostajes_l)
+         repostajes_l = plan$repostajes_l,
+         combustible_inicial_l = plan$combustible_inicial_l)
   } else {
     NULL
   }

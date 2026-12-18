@@ -1,4 +1,6 @@
 test_that("la sesión se guarda y se relee validando la versión", {
+  skip_if(is.null(RAIZ) || !file.exists(file.path(RAIZ, "app", "helpers.R")),
+          "app/helpers.R no disponible fuera del árbol fuente")
   source(file.path(RAIZ, "app", "helpers.R"), local = TRUE)
   fake_input <- list(capacidad_l = 80, consumo_manual = 2,
                      compuestos_disponibles = "medio", n_sim_mc = "500")

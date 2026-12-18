@@ -24,6 +24,7 @@ test_that("combustible_restante_por_vuelta reposta en las paradas", {
 })
 
 test_that("estimar_consumo_l_vuelta ignora los repostajes", {
+  skip_if(is.null(RAIZ), "fuera del árbol fuente")
   ruta <- file.path(RAIZ, "data", "demo", "datos_sinteticos.csv")
   skip_if_not(file.exists(ruta), "falta el CSV demo")
   laps <- cargar_vueltas_csv(ruta)
@@ -154,4 +155,29 @@ test_that("vueltas_por_stint reinicia el contador tras cada parada", {
   expect_equal(vueltas_por_stint(6, c(2, 4)), c(1, 2, 1, 2, 1, 2))
   expect_equal(vueltas_por_stint(5), 1:5)
   expect_equal(vueltas_por_stint(6, 3), c(1, 2, 3, 1, 2, 3))
+})
+
+test_that("combustible_inicial_l parcial funciona en trayectoria, resumen y escenarios", {
+  tray <- niveles_combustible(20, capacidad_l = 100, consumo = 2,
+                              paradas = 10, repostajes_l = 25,
+                              combustible_inicial_l = 30)
+  expect_equal(tray[1], 30)
+  expect_equal(tray[11], 30 - 10 * 2 + 25)
+  esc <- escenarios_paradas(20, capacidad_l = 100, consumo_l_vuelta = 2,
+                            n_paradas = 1, combustible_inicial_l = 15)
+  expect_false(esc$factible)
+})
+
+test_that("estimar_consumo_por_coche separa coches distintos", {
+  df <- data.frame(
+    carrera_id = "c1",
+    coche = rep(c("03", "21"), each = 6),
+    vuelta = rep(1:6, 2),
+    tiempo_vuelta_s = 90,
+    combustible_l = c(100 - 0:5 * 1.5, 100 - 0:5 * 2.5),
+    stringsAsFactors = FALSE
+  )
+  res <- estimar_consumo_por_coche(normalizar_vueltas(df))
+  expect_equal(res$consumo_mediana_l_vuelta[res$coche == "03"], 1.5)
+  expect_equal(res$consumo_mediana_l_vuelta[res$coche == "21"], 2.5)
 })

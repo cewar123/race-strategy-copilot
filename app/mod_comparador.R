@@ -15,18 +15,18 @@ mod_comparador_ui <- function(id) {
       col_widths = c(6, 6),
       bslib::card(
         bslib::card_header(fontawesome::fa("chart-simple"),
-                           " Distribución de tiempos por coche"),
+                           " Comparación de tiempos por coche (vueltas limpias)"),
         plotly::plotlyOutput(ns("grafico_comparador"), height = "340px"),
         full_screen = TRUE, fill = FALSE
       ),
       bslib::card(
-        bslib::card_header(fontawesome::fa("table-list"), " Stints por coche"),
+        bslib::card_header(fontawesome::fa("table-list"), " Tramos (stints) por coche"),
         shiny::tags$div(class = "table-responsive", shiny::tableOutput(ns("tabla_stints")))
       ),
       fill = FALSE
     ),
-    shiny::helpText("Compara todos los coches/pilotos del archivo (no solo el elegido ",
-                    "en «Coche y carrera»). Las vueltas de SC/bandera no entran en las medias.")
+    shiny::helpText("Compara todos los coches y pilotos del archivo completo. Las vueltas ",
+                    "bajo Safety Car y las entradas a boxes quedan fuera para no distorsionar los promedios.")
   )
 }
 
@@ -70,19 +70,18 @@ mod_comparador_server <- function(id, datos) {
     }, striped = TRUE, hover = TRUE)
 
     output$grafico_comparador <- plotly::renderPlotly({
-      d <- datos()
-      plotly::plot_ly(d, x = ~coche, y = ~tiempo_vuelta_s, color = ~coche,
+      d <- preparar_datos_neumaticos(datos())
+      if (nrow(d) == 0) d <- datos()
+      d$etiqueta_coche <- sprintf("%s · %s", d$carrera_id, d$coche)
+      plotly::plot_ly(d, x = ~etiqueta_coche, y = ~tiempo_vuelta_s, color = ~etiqueta_coche,
                       type = "box", boxpoints = "outliers",
-                      hovertemplate = "Coche %{x}<br>%{y:.3f} s<extra></extra>") |>
-        plotly::layout(
-          title = list(text = "Distribución de tiempos de vuelta"),
-          xaxis = list(title = "Coche"),
+                      hovertemplate = "%{x}<br>%{y:.3f} s<extra></extra>") |>
+        aplicar_tema_plotly(
+          title = list(text = "Distribución de tiempos en verde (sin SC ni boxes)"),
+          xaxis = list(title = "Carrera · Coche"),
           yaxis = list(title = "Tiempo (s)", gridcolor = "rgba(255,255,255,.08)"),
-          showlegend = FALSE,
-          paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
-          font = list(color = "#dee2e6"), margin = list(t = 50, b = 40, l = 60, r = 20)
-        ) |>
-        plotly::config(displaylogo = FALSE, responsive = TRUE)
+          showlegend = FALSE
+        )
     })
   })
 }

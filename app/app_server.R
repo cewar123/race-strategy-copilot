@@ -3,9 +3,35 @@
 
 server <- function(input, output, session) {
 
+  # --- Archivo subido vs demo (permite limpiar el archivo sin recargar) ----
+  archivo_activo <- shiny::reactiveVal(NULL)
+  shiny::observeEvent(input$archivo, {
+    archivo_activo(input$archivo)
+  })
+  shiny::observeEvent(input$limpiar_archivo, {
+    archivo_activo(NULL)
+  })
+
+  output$ui_limpiar_archivo <- shiny::renderUI({
+    if (is.null(archivo_activo())) return(NULL)
+    shiny::actionButton("limpiar_archivo", "Volver a carreras de ejemplo",
+                        icon = fontawesome::fa("xmark"),
+                        class = "btn-outline-light btn-sm w-100 mb-2")
+  })
+
+  # El selector de ejemplos se oculta cuando el usuario sube su propio archivo
+  # para mantener el panel limpio.
+  output$ui_demo_sel <- shiny::renderUI({
+    if (!is.null(archivo_activo())) return(NULL)
+    actual <- shiny::isolate(num_input(input$demo_sel, "sprint"))
+    shiny::selectInput("demo_sel", "O prueba con una carrera de ejemplo",
+                       choices = stats::setNames(names(ETIQUETAS_DEMO), ETIQUETAS_DEMO),
+                       selected = actual)
+  })
+
   # --- Datos ---------------------------------------------------------------
   datos <- shiny::reactive({
-    archivo <- input$archivo
+    archivo <- archivo_activo()
     if (is.null(archivo)) {
       elegida <- num_input(input$demo_sel, "sprint")
       ruta <- if (elegida %in% names(RUTA_DEMOS)) RUTA_DEMOS[[elegida]] else RUTA_DEMOS[[1]]
@@ -18,8 +44,6 @@ server <- function(input, output, session) {
              error = function(e) e)
   })
 
-  # validate() deja el mensaje en gris en los outputs en lugar de un error
-  # rojo con traza: la app sigue viva si el CSV subido falla.
   datos_validos <- shiny::reactive({
     d <- datos()
     mensaje <- if (inherits(d, "error")) conditionMessage(d) else NULL
@@ -57,7 +81,34 @@ server <- function(input, output, session) {
                               value = max(datos_carrera()$vuelta))
   })
 
+  # --- Presets de categoría ------------------------------------------------
+  shiny::observeEvent(input$preset_categoria, {
+    key <- input$preset_categoria
+    if (is.null(key) || !nzchar(key) || !key %in% names(PRESETS_CATEGORIA)) return()
+    pr <- PRESETS_CATEGORIA[[key]]
+    shiny::updateNumericInput(session, "capacidad_l", value = pr$capacidad_l)
+    shiny::updateNumericInput(session, "combustible_inicial_l", value = pr$capacidad_l)
+    shiny::updateNumericInput(session, "consumo_manual", value = pr$consumo_manual)
+    shiny::updateNumericInput(session, "peso_auto_piloto_kg", value = pr$peso_auto_piloto_kg)
+    shiny::updateNumericInput(session, "perdida_parada_s", value = pr$perdida_parada_s)
+    shiny::updateNumericInput(session, "perdida_parada_sc_s", value = pr$perdida_parada_sc_s)
+    shiny::updateNumericInput(session, "tiempo_extra_parada_s", value = pr$tiempo_extra_parada_s)
+    shiny::updateNumericInput(session, "sc_cada_n_vueltas", value = pr$sc_cada_n_vueltas)
+    shiny::updateNumericInput(session, "sc_duracion_media_vueltas", value = pr$sc_duracion_media_vueltas)
+    shiny::updateSliderInput(session, "delta_blando_medio_s", value = pr$delta_blando_medio_s)
+    shiny::updateSliderInput(session, "delta_blando_duro_s", value = pr$delta_blando_duro_s)
+    shiny::updateNumericInput(session, "cliff_blando_vueltas", value = pr$cliff_blando_vueltas)
+    shiny::updateNumericInput(session, "cliff_medio_vueltas", value = pr$cliff_medio_vueltas)
+    shiny::updateNumericInput(session, "cliff_duro_vueltas", value = pr$cliff_duro_vueltas)
+    shiny::showNotification(sprintf("Preset aplicado: %s", pr$nombre),
+                            type = "message", duration = 4)
+  }, ignoreInit = TRUE)
+
   # --- Parámetros derivados ------------------------------------------------
+  # Evita que restaurar_campos() o presets disparen la desactivación automática
+  # de `usar_consumo_estimado`.
+  ignorando_consumo_manual <- shiny::reactiveVal(FALSE)
+
   consumo <- shiny::reactive({
     estimado <- estimar_consumo_l_vuelta(datos_carrera())
     if (isTRUE(input$usar_consumo_estimado) && !is.na(estimado)) {
@@ -67,9 +118,11 @@ server <- function(input, output, session) {
     }
   })
 
-  # Si el usuario edita el consumo manual, manda el manual: sin esto el
-  # checkbox de estimación lo ignoraba en silencio.
   shiny::observeEvent(input$consumo_manual, {
+    if (isTRUE(ignorando_consumo_manual())) {
+      ignorando_consumo_manual(FALSE)
+      return()
+    }
     if (!is.null(input$consumo_manual) && !is.na(input$consumo_manual)) {
       shiny::updateCheckboxInput(session, "usar_consumo_estimado", value = FALSE)
     }
@@ -85,7 +138,15 @@ server <- function(input, output, session) {
     if (length(t) == 0) NA_real_ else stats::median(t)
   })
 
-  ajuste <- shiny::reactive(ajustar_degradacion(datos_carrera()))
+  ajuste <- shiny::reactive({
+    peso <- num_input(input$peso_auto_piloto_kg, CFG$peso_auto_piloto_kg)
+    dens <- num_input(input$densidad_gasolina_kg_l, CFG$densidad_gasolina_kg_l)
+    expp <- num_input(input$exponente_peso, CFG$exponente_peso)
+    ajustar_degradacion(datos_carrera(),
+                        peso_auto_piloto_kg = peso,
+                        densidad_gasolina_kg_l = dens,
+                        exponente_peso = expp)
+  })
 
   reserva <- shiny::reactive(num_input(input$reserva_l, CFG$reserva_l))
   extra_parada <- shiny::reactive(num_input(input$tiempo_extra_parada_s,
@@ -94,6 +155,11 @@ server <- function(input, output, session) {
     max(1L, as.integer(num_input(input$vueltas_totales, max(datos_carrera()$vuelta))))
   })
   capacidad_r <- shiny::reactive(max(1, num_input(input$capacidad_l, CFG$capacidad_l)))
+  combustible_inicial_r <- shiny::reactive({
+    cap <- capacidad_r()
+    v <- num_input(input$combustible_inicial_l, cap)
+    min(cap, max(1, v))
+  })
   compuestos_disponibles <- shiny::reactive({
     v <- input$compuestos_disponibles
     if (is.null(v) || length(v) == 0) "medio" else v
@@ -159,6 +225,7 @@ server <- function(input, output, session) {
       huella_datos = sprintf("%d:%.3f", nrow(d), sum(d$tiempo_vuelta_s)),
       vueltas_totales = vueltas_totales_r(),
       capacidad_l = capacidad_r(),
+      combustible_inicial_l = combustible_inicial_r(),
       consumo = consumo(),
       desvio_consumo = desvio_consumo(),
       tiempo_base = tiempo_base(),
@@ -184,16 +251,23 @@ server <- function(input, output, session) {
 
   # --- Textos del sidebar --------------------------------------------------
   output$texto_fuente <- shiny::renderUI({
-    if (!is.null(input$archivo)) {
+    archivo <- archivo_activo()
+    if (!is.null(archivo)) {
+      d <- datos()
+      if (inherits(d, "error")) {
+        return(shiny::tags$p(class = "small text-danger mb-1",
+                             fontawesome::fa("circle-exclamation"),
+                             sprintf(" Error en %s: %s", archivo$name, conditionMessage(d))))
+      }
       return(shiny::tags$p(class = "small text-success mb-1",
                            fontawesome::fa("file-csv"),
-                           sprintf(" %s", input$archivo$name)))
+                           sprintf(" %s (%d vueltas)", archivo$name, nrow(d))))
     }
     elegida <- num_input(input$demo_sel, "sprint")
     etiqueta <- if (elegida %in% names(ETIQUETAS_DEMO)) ETIQUETAS_DEMO[[elegida]] else elegida
     shiny::tags$p(class = "small text-muted mb-1",
                   fontawesome::fa("database"),
-                  sprintf(" Usando demo sintética: %s", etiqueta))
+                  sprintf(" Demo sintética: %s", etiqueta))
   })
 
   output$descargar_plantilla <- shiny::downloadHandler(
@@ -209,11 +283,11 @@ server <- function(input, output, session) {
     estimado <- estimar_consumo_l_vuelta(datos_carrera())
     if (isTRUE(input$usar_consumo_estimado) && !is.na(estimado)) {
       shiny::tags$p(class = "small text-success mb-1",
-                    sprintf("En uso ahora: %.2f l/v (estimado del CSV). Si editas el manual, se desactiva.",
+                    sprintf("Gasto en uso: %.2f l/vuelta (calculado con tus datos). Si editas el campo manual, pasa a modo manual.",
                             estimado))
     } else {
       shiny::tags$p(class = "small text-warning mb-1",
-                    sprintf("En uso ahora: %.2f l/v (manual).", consumo()))
+                    sprintf("Gasto en uso: %.2f l/vuelta (valor manual).", consumo()))
     }
   })
 
@@ -221,13 +295,13 @@ server <- function(input, output, session) {
     mp <- modelo_peso()
     if (is.na(mp$tiempo_optimo_s)) {
       return(shiny::tags$p(class = "small text-warning",
-                           "Completa peso y tiempo óptimo para activar el modelo."))
+                           "Indica el peso y la mejor vuelta para calcular el efecto del peso."))
     }
     masa_ref <- mp$peso_auto_piloto_kg + CFG$combustible_referencia_l * mp$densidad_gasolina_kg_l
     masa_lleno <- mp$peso_auto_piloto_kg + capacidad_r() * mp$densidad_gasolina_kg_l
     delta <- mp$tiempo_optimo_s * ((masa_lleno / masa_ref)^mp$exponente_peso - 1)
     shiny::tags$p(class = "small text-muted",
-                  sprintf("Masa de referencia: %g kg · tanque lleno: %g kg · llevarlo lleno cuesta ≈ %.2f s/vuelta.",
+                  sprintf("Peso vacío: %g kg · con tanque lleno: %g kg · llevarlo lleno cuesta ≈ %.2f s/vuelta.",
                           masa_ref, masa_lleno, delta))
   })
 
@@ -235,7 +309,7 @@ server <- function(input, output, session) {
     tasa <- parametros()$sc$tasa
     vueltas <- vueltas_totales_r()
     shiny::tags$p(class = "small text-muted",
-                  sprintf("En %g vueltas: %.1f neutralizaciones esperadas · P(al menos una) ≈ %.0f%%. Puede haber varias.",
+                  sprintf("En %g vueltas: se esperan %.1f Safety Cars · %.0f%% de probabilidad de que salga al menos uno.",
                           vueltas, vueltas * tasa, 100 * prob_al_menos_un_sc(tasa, vueltas)))
   })
 
@@ -256,11 +330,12 @@ server <- function(input, output, session) {
 
   mod_estrategia_server("estrategia", parametros = parametros, plan = plan,
                         aplicar = aplicar)
-  parametros_duelo <- mod_carrera_server("carrera", parametros = parametros, plan = plan)
+  parametros_duelo <- mod_carrera_server("carrera", parametros = parametros,
+                                         plan = plan, datos_todos = datos_validos)
   mod_neumaticos_server("neumaticos", parametros = parametros, ajuste = ajuste)
   mod_comparador_server("comparador", datos = datos_validos)
-  mod_informe_server("informe", parametros = parametros, raiz = raiz,
-                     duelo = parametros_duelo)
+  mod_informe_server("informe", parametros = parametros, plan = plan,
+                     raiz = raiz, duelo = parametros_duelo)
 
   # --- Guardar / cargar sesión ---------------------------------------------
   output$guardar_sesion <- shiny::downloadHandler(
@@ -277,6 +352,9 @@ server <- function(input, output, session) {
     if (inherits(sesion, "error")) {
       shiny::showNotification(conditionMessage(sesion), type = "error", duration = 10)
       return()
+    }
+    if (!is.null(sesion$campos$consumo_manual)) {
+      ignorando_consumo_manual(TRUE)
     }
     restaurar_campos(session, sesion)
     if (!is.null(sesion$plan)) aplicar(sesion$plan)

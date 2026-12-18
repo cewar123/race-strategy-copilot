@@ -273,3 +273,32 @@ test_that("tiempo extra por parada se suma en la simulación", {
   )
   expect_equal(res$tiempo_total_mediana_s, 60 * 90 + 2 * (25 + 7))
 })
+
+test_that("buscador evalúa combinaciones asimétricas y mixtas de compuestos", {
+  rec <- buscar_estrategia_optima(
+    vueltas_totales = 40, capacidad_l = 200, consumo_l_vuelta = 1,
+    tiempo_optimo_s = 90, peso_auto_piloto_kg = 1200, exponente_peso = 0,
+    degradacion_base_s_vuelta = 0.08,
+    compuestos_disponibles = c("blando", "medio", "duro"),
+    cliff_blando_vueltas = 18, cliff_medio_vueltas = 25, cliff_duro_vueltas = 40,
+    perdida_parada_s = 20, max_paradas = 1, top_n = 10
+  )
+  expect_true(any(grepl("blando → medio|medio → blando|blando → duro", rec$compuestos)))
+})
+
+test_that("constructores S3 de dominio y presets validan y funcionan en MC", {
+  coche <- especificacion_coche(capacidad_l = 100, consumo_l_vuelta = 1.75,
+                                consumo_sd_l_vuelta = 0.05)
+  sc <- especificacion_sc(tasa_por_vuelta = 0.01, factor_degradacion = 0.2)
+  circ <- especificacion_circuito(perdida_parada_s = 25)
+  expect_s3_class(coche, "coche_spec")
+  expect_s3_class(sc, "sc_spec")
+  expect_s3_class(circ, "circuito_spec")
+  res <- simular_escenario_mc(
+    n_paradas = 1, vueltas_totales = 60,
+    capacidad_l = 1, consumo_medio_l_vuelta = 1, consumo_sd_l_vuelta = 0,
+    coche_spec = coche, sc_spec = sc, n_sim = 50, semilla = 7
+  )
+  expect_gt(res$prob_acabar, 0.9)
+  expect_true(all(c("gt3", "tcr", "monoplaza", "simracing") %in% names(presets_categoria())))
+})

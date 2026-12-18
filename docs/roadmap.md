@@ -42,10 +42,8 @@ informe; mientras tanto, mantener la sensibilidad visible.
 
 ### 3. Presets por circuito
 
-**Qué:** biblioteca de configuraciones (dificultad de pista, frecuencia de SC,
-pérdida de parada, compuestos típicos) guardables y reutilizables.
-**Por qué:** ya existe guardar/cargar sesión; faltan presets nombrados por
-circuito/categoría. **Coste:** bajo.
+**Qué:** biblioteca de configuraciones por circuito (dificultad de pista, frecuencia de SC, pérdida de parada). Los presets por categoría (`GT3`, `TCR`, `Monoplaza`, `Simracing`) ya viven en `presets_categoria()` y en el sidebar.
+**Coste:** bajo.
 
 ### 4. Informe más rico y plantable
 
@@ -71,24 +69,18 @@ iRacing JSON, Excel con varias hojas, telemetría GPS (v2).
 **Notas:** el núcleo debe seguir degradando con gracia si solo hay tiempos de
 vuelta.
 
-### 7. Empaquetar el núcleo como paquete R
+### 7. Empaquetar el núcleo como paquete R *(Completado)*
 
-**Qué:** `DESCRIPTION`/`NAMESPACE`, roxygen de las funciones públicas y
-`R CMD check` en CI.
-**Por qué:** deuda técnica registrada en ADR-0001; el loader único hace la
-migración barata. **Coste:** medio.
+- `DESCRIPTION`, `NAMESPACE`, `LICENSE`, `man/*.Rd` y `R CMD check --no-manual` en CI.
 
 ### 8. Tests de la UI con shinytest2
 
-**Qué:** pruebas de la app como usuario (inputs, navegación, PDF).
-**Por qué:** hoy la lógica de módulos se prueba con `testServer`, pero no la UI
-real. **Coste:** medio.
+**Qué:** pruebas E2E en navegador real (`shinytest2`), complementando `testServer` (que ya corre en CI en `tests-completos`).
+**Coste:** medio.
 
-### 9. Despliegue para dar a conocer la herramienta
+### 9. Despliegue para dar a conocer la herramienta *(Base lista)*
 
-**Qué:** Docker/ShinyProxy o shinyapps.io/Posit Connect con datos demo, para
-que un equipo la pruebe sin instalar R.
-**Por qué:** aún no se ha publicado; es la vía para validar con equipos.
+- `Dockerfile` y `.dockerignore` listos (puerto `7860`, compatible con Hugging Face Spaces / Render / Docker local) e informe HTML sin LaTeX. Pendiente: publicar instancia viva y caso de estudio con datos públicos reales (Alkamel/Speedhive).
 
 ## v3 (ideas de MVP-BRIEF/PLAN, fuera del MVP)
 

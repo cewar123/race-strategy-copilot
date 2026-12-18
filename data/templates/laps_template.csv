@@ -1,1 +1,3 @@
 carrera_id,coche,piloto,vuelta,tiempo_vuelta_s,tiempo_acumulado_s,combustible_l,tipo_neumatico,presion_neumatico,temperatura_pista,flag,posicion,notas
+ejemplo-01,07,Piloto 1,1,1:34.250,94.250,100.0,medio,1.45,28.5,green,5,Salida
+ejemplo-01,07,Piloto 1,2,94.610,188.860,98.2,medio,1.46,28.6,green,5,Ejemplo en segundos

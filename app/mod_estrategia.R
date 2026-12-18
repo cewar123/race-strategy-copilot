@@ -32,37 +32,37 @@ mod_estrategia_ui <- function(id) {
     ),
     bslib::card(
       bslib::card_header(fontawesome::fa("gas-pump"),
-                         " Combustible restante por vuelta — todos los escenarios"),
+                         " Gasolina restante vuelta a vuelta — comparación de planes"),
       plotly::plotlyOutput(ns("grafico_combustible"), height = "380px"),
       full_screen = TRUE, fill = FALSE
     ),
     bslib::card(
       bslib::card_header(fontawesome::fa("stopwatch"),
-                         " Tiempo total por estrategia (peso + neumáticos, sin SC)"),
+                         " Tiempo total de carrera por estrategia (sin Safety Car)"),
       plotly::plotlyOutput(ns("grafico_tiempo_total"), height = "320px"),
       full_screen = TRUE, fill = FALSE
     ),
     bslib::card(
       bslib::card_header(fontawesome::fa("lightbulb"),
-                         " Sugerencia automática según tus datos"),
+                         " Estrategia recomendada según tus datos"),
       shiny::uiOutput(ns("texto_recomendacion")),
       shiny::tags$div(class = "table-responsive", shiny::tableOutput(ns("tabla_recomendaciones"))),
       shiny::actionButton(ns("aplicar_recomendacion"),
-                          label = "Usar la mejor estrategia en mi plan",
+                          label = "Aplicar la mejor estrategia a mi plan",
                           icon = fontawesome::fa("check"),
                           class = "btn-primary"),
-      shiny::helpText("Busca en determinista entre n.º de paradas × patrón temprano/equilibrado/tardío ",
-                      "× repostaje × compuesto por stint (con su punto de caída). ",
-                      "Es una propuesta: tu plan sigue siendo editable a la izquierda.")
+      shiny::helpText("Prueba distintas combinaciones de paradas, momentos de entrada, ",
+                      "carga de gasolina y neumáticos, y te propone la más rápida. ",
+                      "Siempre puedes modificarla después en el panel izquierdo.")
     ),
     bslib::card(
       bslib::card_header(fontawesome::fa("table"),
-                         " Comparativa de escenarios (tu plan: «Personalizado» — edítalo a la izquierda)"),
+                         " Comparativa de estrategias (tu plan aparece como «Personalizado»)"),
       shiny::tags$div(class = "table-responsive", shiny::tableOutput(ns("tabla_estrategia"))),
       shiny::tags$div(
         class = "d-flex gap-2 mt-2 flex-wrap",
         shiny::downloadButton(ns("descargar_comparativa"), "Exportar comparativa (CSV)",
-                              class = "btn-outline-secondary btn-sm"),
+                              class = "btn-outline-light btn-sm"),
         shiny::uiOutput(ns("exportar_plan_ui"))
       )
     )
@@ -77,11 +77,10 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       escenarios_paradas(p$vueltas_totales, p$capacidad_l, p$consumo,
                          perdida_parada_s = p$perdida_parada_s,
                          reserva_l = p$reserva_l,
-                         tiempo_extra_parada_s = p$extra_parada_s)
+                         tiempo_extra_parada_s = p$extra_parada_s,
+                         combustible_inicial_l = p$combustible_inicial_l)
     })
 
-    # Argumentos de la simulación en un solo sitio: la tabla base y el plan
-    # personalizado usan exactamente los mismos.
     parametros_mc <- shiny::reactive({
       p <- parametros()
       m <- p$modelo
@@ -89,6 +88,7 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       list(
         vueltas_totales = p$vueltas_totales,
         capacidad_l = p$capacidad_l,
+        combustible_inicial_l = p$combustible_inicial_l,
         consumo_medio_l_vuelta = p$consumo,
         consumo_sd_l_vuelta = p$desvio_consumo,
         perdida_parada_s = p$perdida_parada_s,
@@ -110,8 +110,6 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       )
     })
 
-    # Clave de caché DERIVADA de parametros() + plan(): no se enumeran los
-    # inputs a mano, así que un parámetro nuevo entra solo en la clave.
     clave_mc <- shiny::reactive({
       p <- parametros()
       simples <- p[vapply(p, function(x) {
@@ -126,8 +124,6 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
     cache_clicks <- shiny::reactiveVal(NULL)
     ultima_clave <- shiny::reactiveVal(NULL)
 
-    # Monte Carlo SOLO bajo demanda (botón): es lo caro de recalcular y sus
-    # resultados quedan marcados como desactualizados al cambiar parámetros.
     montecarlo <- shiny::reactive({
       clicks <- num_input(input$recalcular_mc, 0L)
       if (is.null(cache()) || !identical(cache_clicks(), clicks)) {
@@ -149,7 +145,8 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
             n_sim = NA_integer_, stringsAsFactors = FALSE
           )
         }
-        cache(list(base = base, personalizado = personalizado))
+        cache(list(base = base, personalizado = personalizado,
+                   clave = clave_mc()))
         cache_clicks(clicks)
         ultima_clave(clave_mc())
       }
@@ -201,13 +198,25 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       mc_custom <- mc$personalizado
       mc_custom$escenario <- "Personalizado"
       mc_all <- rbind(mc_base, mc_custom)
-
-      merge(esc_all, mc_all, by = c("escenario", "n_paradas"), sort = FALSE)
+      # Unir solo por `escenario` (y no por `n_paradas`) evita que la fila
+      # "Personalizado" desaparezca al cambiar de número de paradas antes de recalcular.
+      mc_all$n_paradas <- NULL
+      out <- merge(esc_all, mc_all, by = "escenario", all.x = TRUE, sort = FALSE)
+      # Si la clave cambió, los KPIs de MC corresponden al cálculo previo;
+      # los dejamos visibles (el banner avisa) pero si cambió el n.º de paradas
+      # de Personalizado limpiamos las métricas cacheadas inconsistentes.
+      if (mc_desactualizado() && !identical(mc$personalizado$n_paradas, esc_custom$n_paradas)) {
+        idx <- which(out$escenario == "Personalizado")
+        cols_mc <- setdiff(names(mc_all), "escenario")
+        out[idx, cols_mc] <- NA
+      }
+      out
     })
 
     mejor_escenario <- shiny::reactive({
       comp <- comparativa()
-      candidatas <- comp[comp$factible, , drop = FALSE]
+      candidatas <- comp[comp$factible & !is.na(comp$prob_acabar), , drop = FALSE]
+      if (nrow(candidatas) == 0) candidatas <- comp[comp$factible, , drop = FALSE]
       if (nrow(candidatas) == 0) candidatas <- comp
       candidatas[order(-candidatas$prob_acabar, candidatas$tiempo_total_mediana_s), , drop = FALSE][1, ]
     })
@@ -227,11 +236,12 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       m <- mejor_escenario()
       bslib::value_box(
         title = "Probabilidad de acabar",
-        value = sprintf("%.0f%%", 100 * m$prob_acabar),
+        value = formatear_pct(m$prob_acabar),
         showcase = fontawesome::fa("shield"),
         theme = "success",
-        shiny::p(sprintf("IC 95%%: %.0f–%.0f %% (simulación)",
-                         100 * m$prob_acabar_ic_inf, 100 * m$prob_acabar_ic_sup))
+        shiny::p(sprintf("IC 95%%: %s–%s (simulación)",
+                         formatear_pct(m$prob_acabar_ic_inf),
+                         formatear_pct(m$prob_acabar_ic_sup)))
       )
     })
 
@@ -239,9 +249,9 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       m <- mejor_escenario()
       bslib::value_box(
         title = "Riesgo sin combustible",
-        value = sprintf("%.0f%%", 100 * m$riesgo_sin_combustible),
+        value = formatear_pct(m$riesgo_sin_combustible),
         showcase = fontawesome::fa("gas-pump"),
-        theme = if (isTRUE(m$riesgo_sin_combustible > 0.10)) "danger" else "warning",
+        theme = if (isTRUE(!is.na(m$riesgo_sin_combustible) && m$riesgo_sin_combustible > 0.10)) "danger" else "warning",
         shiny::p(sprintf("Tanque: %g l · Consumo: %.2f l/vuelta",
                          parametros()$capacidad_l, parametros()$consumo))
       )
@@ -276,7 +286,6 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       )
     }, striped = TRUE, hover = TRUE)
 
-    # Exportables: los números en crudo (no el HTML de la tabla) para reutilizarlos.
     output$descargar_comparativa <- shiny::downloadHandler(
       filename = function() "comparativa-estrategias.csv",
       content = function(ruta_salida) {
@@ -287,7 +296,7 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
     output$exportar_plan_ui <- shiny::renderUI({
       if (!isTRUE(plan()$valido)) return(NULL)
       shiny::downloadButton(session$ns("descargar_plan"), "Exportar plan (CSV)",
-                            class = "btn-outline-secondary btn-sm")
+                            class = "btn-outline-light btn-sm")
     })
 
     output$descargar_plan <- shiny::downloadHandler(
@@ -304,49 +313,48 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       p <- parametros()
       marcos <- lapply(CFG$escenarios_base, function(np) {
         paradas <- paradas_equilibradas(p$vueltas_totales, np)
-        tray <- combustible_restante_por_vuelta(p$vueltas_totales, p$capacidad_l,
-                                               p$consumo, paradas)
+        tray <- combustible_restante_por_vuelta(
+          p$vueltas_totales, p$capacidad_l, p$consumo, paradas,
+          combustible_inicial_l = p$combustible_inicial_l
+        )
         tray$escenario <- sprintf("%d parada(s)", np)
         tray
       })
       pl <- plan()
-      paradas_todas <- unlist(lapply(CFG$escenarios_base, function(np)
-        paradas_equilibradas(p$vueltas_totales, np)))
+      paradas_custom <- integer(0)
       if (isTRUE(pl$valido)) {
         tray_custom <- pl$detalle$trayectoria
         tray_custom$escenario <- "Personalizado"
         marcos[[length(marcos) + 1]] <- tray_custom
-        paradas_todas <- c(paradas_todas, pl$paradas)
+        paradas_custom <- pl$paradas
       }
       datos_plot <- do.call(rbind, marcos)
-      formas <- lapply(unique(paradas_todas), function(x) {
+      paleta <- c("1 parada(s)" = "#ff6b35", "2 parada(s)" = "#4da3ff",
+                  "3 parada(s)" = "#2ecc71", "Personalizado" = "#ffffff")
+      formas <- lapply(paradas_custom, function(x) {
         list(type = "line", x0 = x, x1 = x, y0 = 0, y1 = p$capacidad_l,
-             line = list(color = "rgba(255,255,255,.45)", dash = "dash", width = 1))
+             line = list(color = "rgba(255,255,255,.45)", dash = "dot", width = 1.5))
       })
       formas <- c(formas, list(list(type = "line", x0 = 0, x1 = p$vueltas_totales,
-                                    y0 = 0, y1 = 0,
+                                    y0 = p$reserva_l, y1 = p$reserva_l,
                                     line = list(color = "#ff4757", dash = "dash", width = 2))))
       plotly::plot_ly(datos_plot, x = ~vuelta, y = ~combustible_l, color = ~escenario,
-                      colors = c("#ff6b35", "#4da3ff", "#2ecc71", "#ffffff"),
+                      colors = paleta[unique(datos_plot$escenario)],
                       type = "scatter", mode = "lines", line = list(width = 3),
                       hovertemplate = "Vuelta %{x}<br>%{y:.1f} l<extra>%{fullData.name}</extra>") |>
-        plotly::layout(
+        aplicar_tema_plotly(
           title = list(text = "Combustible restante por vuelta"),
           xaxis = list(title = "Vuelta", gridcolor = "rgba(255,255,255,.08)"),
           yaxis = list(title = "Combustible (l)", gridcolor = "rgba(255,255,255,.08)",
                        rangemode = "tozero"),
-          paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
-          font = list(color = "#dee2e6"), hovermode = "x unified",
-          shapes = formas, margin = list(t = 50, b = 40, l = 50, r = 20)
-        ) |>
-        plotly::config(displaylogo = FALSE, responsive = TRUE)
+          hovermode = "x unified",
+          shapes = formas
+        )
     })
 
     output$grafico_tiempo_total <- plotly::renderPlotly({
       p <- parametros()
       mp <- p$modelo
-      # Solo planes factibles de combustible: uno inviable no puede "ganar"
-      # en el cronómetro (en la práctica se queda en boxes).
       esc_ref <- escenarios()
       planes <- lapply(CFG$escenarios_base, function(np) {
         if (!isTRUE(esc_ref$factible[esc_ref$n_paradas == np])) return(NULL)
@@ -374,7 +382,8 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
           peso_auto_piloto_kg = mp$peso_auto_piloto_kg,
           densidad_gasolina_kg_l = mp$densidad_gasolina_kg_l,
           exponente_peso = mp$exponente_peso,
-          degradacion_s_vuelta = mp$degradacion_s_vuelta
+          degradacion_s_vuelta = mp$degradacion_s_vuelta,
+          combustible_inicial_l = p$combustible_inicial_l
         )
         data.frame(escenario = pp$escenario, tiempo_vueltas_s = tt$tiempo_vueltas_s,
                    tiempo_paradas_s = tt$tiempo_paradas_s, total_s = tt$total_s,
@@ -382,8 +391,11 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
       })
       df <- do.call(rbind, filas)
       if (is.null(df) || nrow(df) == 0) {
-        return(plotly::layout(plotly::plot_ly(),
-                              title = list(text = "Sin planes factibles con estos parámetros")))
+        return(aplicar_tema_plotly(
+          plotly::plot_ly(),
+          title = list(text = "Sin planes factibles con estos parámetros"),
+          xaxis = list(visible = FALSE), yaxis = list(visible = FALSE)
+        ))
       }
       plotly::plot_ly(df, x = ~escenario, y = ~tiempo_vueltas_s, type = "bar",
                       name = "Vueltas (peso + neumáticos)",
@@ -395,22 +407,19 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
                          customdata = ~total_s,
                          hovertemplate = "%{x}<br>Total: %{customdata:.0f} s<extra>Paradas</extra>",
                          inherit = FALSE) |>
-        plotly::layout(
+        aplicar_tema_plotly(
           barmode = "stack",
           title = list(text = "Tiempo total estimado por estrategia (sin SC)"),
           xaxis = list(title = NULL, categoryorder = "array",
                        categoryarray = df$escenario),
           yaxis = list(title = "Tiempo total (s)"),
-          paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
-          font = list(color = "#dee2e6"), margin = list(t = 50, b = 40, l = 60, r = 20),
           annotations = lapply(seq_len(nrow(df)), function(i) {
             list(x = df$escenario[i], y = df$total_s[i],
                  text = formatear_tiempo(df$total_s[i]),
                  showarrow = FALSE, yanchor = "bottom",
                  font = list(color = "#ffffff", size = 13))
           })
-        ) |>
-        plotly::config(displaylogo = FALSE, responsive = TRUE)
+        )
     })
 
     recomendacion_cruda <- shiny::reactive({
@@ -436,12 +445,11 @@ mod_estrategia_server <- function(id, parametros, plan, aplicar) {
         cliff_blando_vueltas = pc$cliff_blando_vueltas,
         cliff_medio_vueltas = pc$cliff_medio_vueltas,
         cliff_duro_vueltas = pc$cliff_duro_vueltas,
+        combustible_inicial_l = p$combustible_inicial_l,
         max_paradas = CFG$max_paradas_busqueda, top_n = 3
       )
     })
-    # La búsqueda recorre muchos candidatos: se espera a que el usuario
-    # termine de mover un slider antes de recalcular.
-    recomendacion <- shiny::debounce(recomendacion_cruda, 400)
+    recomendacion <- shiny::debounce(recomendacion_cruda, 750)
 
     output$texto_recomendacion <- shiny::renderUI({
       rec <- recomendacion()

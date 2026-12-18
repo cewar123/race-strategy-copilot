@@ -9,7 +9,9 @@ format:
 params:
   laps_path: "data/demo/datos_sinteticos.csv"
   capacidad_l: 100
+  combustible_inicial_l:
   consumo_l_vuelta:
+  vueltas_totales:
   perdida_parada_s: 25
   sc_cada_n_vueltas: 100
   sc_duracion_media_vueltas: 3
@@ -23,6 +25,11 @@ params:
   exponente_peso: 0.3
   tiempo_optimo_s:
   degradacion_s_vuelta: 0
+  n_sim: 1000
+  plan_paradas:
+  plan_modo_repostaje:
+  plan_repostajes_l:
+  plan_compuestos:
   raiz_repo:
   duelo_rival_ritmo:
   duelo_prob_delante:
@@ -37,9 +44,6 @@ execute:
 ---
 
 ```{r}
-# Raíz del repo: la app la pasa como parámetro porque renderiza una copia del
-# .qmd fuera de reports/; desde la CLI se deriva de la ubicación del informe.
-# Funciona con rutas absolutas, relativas y con espacios.
 raiz_repo <- if (!is.null(params$raiz_repo) && !is.na(params$raiz_repo)) {
   normalizePath(params$raiz_repo, winslash = "/", mustWork = TRUE)
 } else {
@@ -52,57 +56,17 @@ cargar_nucleo(raiz_repo)
 ```
 
 ```{r}
-# La app pasa los datos ya normalizados por RDS; desde la CLI se puede
-# apuntar a un CSV/Excel directamente.
 laps <- if (grepl("\\.rds$", params$laps_path, ignore.case = TRUE)) {
   readRDS(params$laps_path)
 } else {
   cargar_vueltas_csv(params$laps_path)
 }
-resumen <- resumen_carrera(laps)
-consumo <- params$consumo_l_vuelta
-if (is.null(consumo) || length(consumo) == 0 || is.na(consumo)) {
-  consumo <- estimar_consumo_l_vuelta(laps)
-}
-desvio <- estimar_desvio_consumo_l_vuelta(laps)
-if (is.na(desvio)) desvio <- 0.05 * consumo
-vueltas_totales <- max(laps$vuelta)
-tiempo_base <- median(preparar_datos_neumaticos(laps)$tiempo_vuelta_s)
-
-# Un solo objeto de parámetros para la simulación (igual que en la app):
-# añadir un parámetro no obliga a duplicarlo en cada llamada.
-parametros_mc <- list(
-  vueltas_totales = vueltas_totales,
-  capacidad_l = params$capacidad_l,
-  consumo_medio_l_vuelta = consumo,
-  consumo_sd_l_vuelta = desvio,
-  perdida_parada_s = params$perdida_parada_s,
-  sc_tasa_por_vuelta = 1 / params$sc_cada_n_vueltas,
-  sc_duracion_media_vueltas = params$sc_duracion_media_vueltas,
-  sc_penalizacion_s_por_vuelta = params$sc_penalizacion_s_por_vuelta,
-  sc_factor_consumo = params$sc_factor_consumo,
-  perdida_parada_sc_s = params$perdida_parada_sc_s,
-  reserva_l = params$reserva_l,
-  tiempo_extra_parada_s = params$tiempo_extra_parada_s,
-  peso_auto_piloto_kg = params$peso_auto_piloto_kg,
-  densidad_gasolina_kg_l = params$densidad_gasolina_kg_l,
-  exponente_peso = params$exponente_peso,
-  tiempo_optimo_s = if (is.null(params$tiempo_optimo_s) || is.na(params$tiempo_optimo_s)) NA_real_ else params$tiempo_optimo_s,
-  degradacion_s_vuelta = params$degradacion_s_vuelta,
-  tiempo_vuelta_base_s = tiempo_base,
-  n_sim = CFG$n_sim,
-  semilla = CFG$semilla
-)
-
-escenarios <- escenarios_paradas(
-  vueltas_totales, params$capacidad_l, consumo,
-  perdida_parada_s = params$perdida_parada_s,
-  reserva_l = params$reserva_l,
-  tiempo_extra_parada_s = params$tiempo_extra_parada_s
-)
-mc <- do.call(monte_carlo_escenarios, parametros_mc)
-comparativa <- merge(escenarios, mc, by = "n_paradas", sort = FALSE)
-ajuste <- ajustar_degradacion(laps)
+info <- preparar_datos_informe(laps, params)
+resumen <- info$resumen
+consumo <- info$consumo
+vueltas_totales <- info$vueltas_totales
+comparativa <- info$comparativa
+ajuste <- info$ajuste
 ```
 
 ## Resumen de la carrera
@@ -110,36 +74,44 @@ ajuste <- ajustar_degradacion(laps)
 - Carreras: `r paste(resumen$carreras, collapse = ", ")`
 - Vueltas registradas: `r resumen$n_vueltas` · Coches: `r resumen$n_coches`
 - Mejor vuelta: `r round(resumen$mejor_vuelta_s, 3)` s (vuelta `r resumen$vuelta_rapida`)
-- Consumo estimado: `r ifelse(is.na(resumen$consumo_estimado_l_vuelta), "s/d", round(resumen$consumo_estimado_l_vuelta, 3))` l/vuelta
+- Consumo en uso: `r round(consumo, 3)` l/vuelta (estimado CSV: `r ifelse(is.na(resumen$consumo_estimado_l_vuelta), "s/d", round(resumen$consumo_estimado_l_vuelta, 3))` l/vuelta)
 - Vueltas bajo Safety Car/VSC: `r resumen$vueltas_sc`
 
 ## Plan de paradas y riesgo (simulación de escenarios)
 
 ```{r}
-columnas <- c("n_paradas", "paradas_en_vuelta", "factible", "prob_acabar",
-              "prob_acabar_ic_inf", "prob_acabar_ic_sup",
+columnas <- c("escenario", "n_paradas", "paradas_en_vuelta", "factible",
+              "prob_acabar", "prob_acabar_ic_inf", "prob_acabar_ic_sup",
               "riesgo_sin_combustible", "sc_eventos_esperados",
               "tiempo_total_mediana_s", "tiempo_total_p90_s")
 knitr::kable(comparativa[, columnas], digits = 3,
-             col.names = c("Paradas", "En vuelta", "Factible", "P(acabar)",
-                           "IC inf", "IC sup", "Riesgo seco", "SC esperados",
-                           "Tiempo med.", "P90"),
-             caption = "Escenarios de 1 a 3 paradas. 'Factible' = el stint más largo cabe en el tanque (escenario medio); los tiempos se resumen solo sobre las simulaciones que acaban.")
+             col.names = c("Escenario", "Paradas", "En vuelta", "Factible",
+                           "P(acabar)", "IC inf", "IC sup", "Riesgo seco",
+                           "SC esperados", "Tiempo med.", "P90"),
+             caption = "Escenarios base (1-3 paradas) y plan personalizado (si aplica). 'Factible' = el tanque + reserva cubren cada stint en escenario medio.")
 ```
 
 ## Combustible restante por vuelta
 
 ```{r}
-escenario <- comparativa[which.max(comparativa$prob_acabar), ]
-paradas <- paradas_equilibradas(vueltas_totales, escenario$n_paradas)
-trayectoria <- combustible_restante_por_vuelta(
-  vueltas_totales, params$capacidad_l, consumo, paradas
-)
+if (!is.null(info$plan)) {
+  trayectoria <- info$plan$detalle$trayectoria
+  paradas <- info$plan$paradas
+  titulo <- sprintf("Plan personalizado: %d parada(s) (%s)",
+                    length(paradas), info$plan$modo_repostaje)
+} else {
+  escenario <- comparativa[which.max(comparativa$prob_acabar), ]
+  paradas <- paradas_equilibradas(vueltas_totales, escenario$n_paradas)
+  trayectoria <- combustible_restante_por_vuelta(
+    vueltas_totales, info$capacidad_l, consumo, paradas,
+    combustible_inicial_l = info$combustible_inicial_l
+  )
+  titulo <- sprintf("Escenario de menor riesgo: %d parada(s)", escenario$n_paradas)
+}
 plot(trayectoria$vuelta, trayectoria$combustible_l, type = "l", lwd = 2,
-     xlab = "Vuelta", ylab = "Combustible restante (l)",
-     main = sprintf("Escenario de menor riesgo: %d parada(s)", escenario$n_paradas))
-abline(h = 0, col = "red", lty = 2)
-abline(v = paradas, col = "orange", lty = 3)
+     xlab = "Vuelta", ylab = "Combustible restante (l)", main = titulo)
+abline(h = info$reserva_l, col = "red", lty = 2)
+if (length(paradas) > 0) abline(v = paradas, col = "orange", lty = 3)
 ```
 
 ## Neumáticos
@@ -197,8 +169,8 @@ if (!is.null(params$duelo_prob_delante)) {
 
 - Revisar la ventana de parada si la frecuencia de Safety Car en esta
   categoría es mayor que la usada en la simulación (1 neutralización cada
-  `r params$sc_cada_n_vueltas` vueltas): parar bajo SC perdió solo
-  `r params$perdida_parada_sc_s` s frente a `r params$perdida_parada_s` s en verde.
+  `r info$sc_cada_n_vueltas` vueltas): parar bajo SC perdió solo
+  `r info$perdida_parada_sc_s` s frente a `r info$perdida_parada_s` s en verde.
 - Si el tanque quedara negativo en algún escenario de la tabla, ese plan
   no es viable tal como está: subir el número de paradas o reducir el
   consumo por vuelta antes de la carrera.

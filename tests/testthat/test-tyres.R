@@ -106,3 +106,37 @@ test_that("vuelta_caida_rendimiento encuentra la caída de +1 s", {
   expect_equal(curva$vueltas_stint, 1:5)
   expect_false(any(is.na(curva$tiempo_predicho_s)))
 })
+
+test_that("descuento de peso evita colinealidad exacta con combustible_l", {
+  set.seed(3)
+  vs <- 1:25
+  comb <- 100 - (vs - 1) * 2
+  t_vuelta <- tiempo_vuelta_modelo(
+    combustible_l = comb, vueltas_stint = vs, peso_auto_piloto_kg = 1200,
+    tiempo_optimo_s = 90, degradacion_s_vuelta = 0.08
+  ) + stats::rnorm(25, 0, 0.02)
+  df <- data.frame(
+    carrera_id = "c1", coche = "07", vuelta = vs,
+    tiempo_vuelta_s = t_vuelta, combustible_l = comb, stringsAsFactors = FALSE
+  )
+  aj <- ajustar_degradacion(normalizar_vueltas(df))
+  expect_true(aj$combustible_corregido)
+  expect_equal(aj$coef_degradacion_s_vuelta, 0.08, tolerance = 0.015)
+})
+
+test_that("ajustar_degradacion_por_compuesto separa pendientes por compuesto", {
+  set.seed(4)
+  df <- data.frame(
+    carrera_id = "c1", coche = "07", vuelta = 1:30,
+    tipo_neumatico = rep(c("blando", "duro"), each = 15),
+    tiempo_vuelta_s = c(90 + 0.12 * (0:14), 91 + 0.03 * (0:14)) + stats::rnorm(30, 0, 0.03),
+    stringsAsFactors = FALSE
+  )
+  norm <- normalizar_vueltas(df)
+  aj <- ajustar_degradacion(norm)
+  expect_true("tipo_neumatico" %in% aj$predictoras)
+  pc <- aj$por_compuesto
+  expect_equal(nrow(pc), 2)
+  expect_lt(pc$degradacion_s_vuelta[pc$compuesto == "duro"],
+            pc$degradacion_s_vuelta[pc$compuesto == "blando"])
+})

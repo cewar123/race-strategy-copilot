@@ -33,19 +33,22 @@ equipo real**.
 
 ## Formato de entrada
 
-CSV (o XLSX con el paquete `readxl`) con columnas en español. Obligatorias:
-`carrera_id`, `coche`, `vuelta`, `tiempo_vuelta_s`. Opcionales:
-`tiempo_acumulado_s` (se calcula si falta), `combustible_l`, `tipo_neumatico`,
-`temperatura_pista`, `presion_neumatico`, `flag`, `posicion`, `piloto`,
-`notas`. Plantilla lista para rellenar en `data/templates/laps_template.csv`.
+CSV (o XLSX con el paquete `readxl`) con columnas en español. Mínimo absoluto:
+`vuelta` y `tiempo_vuelta_s` (si faltan `carrera_id` o `coche`, se completan
+automáticamente). Opcionales: `carrera_id`, `coche`, `tiempo_acumulado_s`
+(se calcula si falta), `combustible_l`, `tipo_neumatico`, `temperatura_pista`,
+`presion_neumatico`, `flag`, `posicion`, `piloto`, `notas`. Plantilla lista
+con filas de ejemplo en `data/templates/laps_template.csv`.
 
 La ingesta tolera lo que exportan las herramientas reales: encabezados en
-inglés (`lap`, `lap_time`, `car`, `driver`, `fuel`, `tire`...), CSV con `;`,
-coma decimal (`58,25`), BOM/Latin-1 y tiempos en milisegundos (se convierten
-si la mediana supera una hora por vuelta). A cambio, rechaza con mensaje
-claro vueltas `< 1`, tiempos `<= 0` y vueltas duplicadas. Si el archivo trae
-varios coches o carreras, la app muestra un selector para elegir cuál
-analizar.
+inglés (`lap`, `lap_time`, `car`, `driver`, `fuel`, `tire`...), tiempos en
+formato `m:ss.xxx`, `mm:ss,xxx` o `hh:mm:ss.xxx` (Speedhive/Alkamel/iRacing/ACC),
+CSV con `;` o tabulador, coma decimal (`58,25`), BOM/Latin-1 y tiempos en
+milisegundos. Además detecta automáticamente vueltas de boxes (`flag` pit/box
+o saltos anómalos de tiempo sin sensores) para no contaminar consumo ni
+degradación. Rechaza con mensaje claro vueltas `< 1`, tiempos `<= 0` y
+vueltas duplicadas. Si el archivo trae varios coches o carreras, la app
+muestra un selector para elegir cuál analizar.
 
 ## Uso
 
@@ -161,9 +164,20 @@ intervalo de confianza del 95% de «probabilidad de acabar»; los tiempos
 (mediana y P90) se resumen solo sobre las simulaciones que terminan, no
 mezclando abandonos.
 
-**Informe:** el PDF se genera en segundo plano (`callr`) con Quarto desde
-`reports/informe-post-carrera.qmd`; la pestaña Informe muestra el progreso y
-habilita la descarga cuando el archivo existe, sin bloquear la sesión.
+**Informe:** descarga instantánea en **HTML autocontenido** (sin necesidad de
+Quarto ni LaTeX) o generación en **PDF** con Quarto en segundo plano (`callr`)
+desde `reports/informe-post-carrera.qmd`; ambos incluyen tu plan personalizado
+y el resumen del duelo.
+
+## Despliegue en contenedor (Docker / Hugging Face Spaces)
+
+El proyecto incluye `DESCRIPTION`, `NAMESPACE`, `Dockerfile` y `.dockerignore`
+para publicar la app Shiny sin instalar R manualmente:
+
+```powershell
+docker build -t race-strategy-copilot .
+docker run -p 7860:7860 race-strategy-copilot
+```
 
 ## Capturas
 
@@ -177,8 +191,9 @@ Capturas con la demo sintética (`data/demo/datos_sinteticos.csv`).
 
 | Ruta | Qué es |
 |---|---|
-| `R/cargar_nucleo.R` | Loader único del núcleo (lo usan app, tests e informe) |
+| `R/cargar_nucleo.R` | Loader único del núcleo (complementa al paquete `racestrategy`) |
 | `R/config.R` | Parámetros por defecto en un solo sitio (`CFG`) |
+| `R/domain.R` | Constructores S3 (`coche_spec`, `sc_spec`, `circuito_spec`) y presets |
 | `R/load.R` | Ingesta CSV/Excel → data.frame normalizada (alias, unidades, validación) |
 | `R/fuel.R` | Consumo, trayectoria única de combustible y modelo de tiempo de vuelta |
 | `R/plan.R` | Plan personalizado: validación, resumen y construcción pura |

@@ -1,8 +1,5 @@
-# Módulo de la vista Informe: resumen de carrera y generación del PDF.
-#
-# La generación corre en segundo plano (callr) para no bloquear la sesión:
-# el botón lanza el proceso, la UI consulta su estado con reactivePoll y la
-# descarga solo aparece cuando el PDF existe.
+# Módulo de la vista Informe: resumen de carrera y generación del informe
+# en HTML instantáneo (cero dependencias externas) o PDF (Quarto en callr).
 
 mod_informe_ui <- function(id) {
   ns <- shiny::NS(id)
@@ -13,20 +10,31 @@ mod_informe_ui <- function(id) {
       bslib::card_header(fontawesome::fa("flag-checkered"), " Resumen de la carrera"),
       shiny::tags$div(class = "table-responsive", shiny::tableOutput(ns("tabla_resumen")))
     ),
-    bslib::card(
-      shiny::actionButton(ns("generar_pdf"), "Generar informe PDF (Quarto)",
-                          icon = fontawesome::fa("file-arrow-down"),
-                          class = "btn-primary btn-lg w-100"),
-      shiny::uiOutput(ns("estado_informe")),
-      shiny::uiOutput(ns("boton_descarga")),
-      shiny::helpText("El PDF se genera con Quarto desde reports/informe-post-carrera.qmd ",
-                      "en un proceso aparte y queda listo para enviar al equipo. ",
-                      "Requiere Quarto + LaTeX (TinyTeX).")
+    bslib::layout_columns(
+      col_widths = c(6, 6),
+      bslib::card(
+        bslib::card_header(fontawesome::fa("globe"), " Informe rápido en HTML"),
+        shiny::downloadButton(ns("descargar_html"), "Descargar informe HTML",
+                              class = "btn-success btn-lg w-100"),
+        shiny::helpText("Se genera al instante y se abre en cualquier navegador sin instalar ",
+                        "nada extra. Incluye tu plan personalizado, tablas y gráficos listos para compartir.")
+      ),
+      bslib::card(
+        bslib::card_header(fontawesome::fa("file-pdf"), " Informe en PDF (Quarto)"),
+        shiny::actionButton(ns("generar_pdf"), "Generar informe PDF",
+                            icon = fontawesome::fa("file-arrow-down"),
+                            class = "btn-primary btn-lg w-100"),
+        shiny::uiOutput(ns("estado_informe")),
+        shiny::uiOutput(ns("boton_descarga")),
+        shiny::helpText("Genera un documento PDF listo para imprimir o enviar al equipo. ",
+                        "Requiere tener Quarto y LaTeX (TinyTeX) instalados en el equipo.")
+      ),
+      fill = FALSE
     )
   )
 }
 
-mod_informe_server <- function(id, parametros, raiz, duelo = NULL) {
+mod_informe_server <- function(id, parametros, plan = NULL, raiz, duelo = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
 
     output$tabla_resumen <- shiny::renderTable({
@@ -45,6 +53,67 @@ mod_informe_server <- function(id, parametros, raiz, duelo = NULL) {
         check.names = FALSE, stringsAsFactors = FALSE
       )
     }, striped = TRUE, hover = TRUE)
+
+    # Construye la lista común de parámetros para HTML y PDF, manteniendo
+    # fidelidad con el modelo de la app (sin doble conteo de peso) e
+    # incluyendo el plan personalizado si es válido.
+    armar_parametros_informe <- function(laps_path = NULL) {
+      p <- parametros()
+      m <- p$modelo
+      sc <- p$sc
+      pl <- if (!is.null(plan)) plan() else NULL
+      out <- list(
+        laps_path = laps_path,
+        capacidad_l = p$capacidad_l,
+        combustible_inicial_l = p$combustible_inicial_l,
+        consumo_l_vuelta = p$consumo,
+        vueltas_totales = p$vueltas_totales,
+        perdida_parada_s = p$perdida_parada_s,
+        sc_cada_n_vueltas = 1 / sc$tasa,
+        sc_duracion_media_vueltas = sc$duracion_media,
+        sc_penalizacion_s_por_vuelta = sc$penalizacion,
+        sc_factor_consumo = sc$factor_consumo,
+        perdida_parada_sc_s = sc$perdida_parada_s,
+        reserva_l = p$reserva_l,
+        tiempo_extra_parada_s = p$extra_parada_s,
+        peso_auto_piloto_kg = if (is.na(m$peso_auto_piloto_kg)) CFG$peso_auto_piloto_kg else m$peso_auto_piloto_kg,
+        densidad_gasolina_kg_l = m$densidad_gasolina_kg_l,
+        exponente_peso = m$exponente_peso,
+        tiempo_optimo_s = m$tiempo_optimo_s,
+        degradacion_s_vuelta = num_input(m$degradacion_s_vuelta, 0),
+        n_sim = p$n_sim
+      )
+      if (!is.null(pl) && isTRUE(pl$valido)) {
+        out$plan_modo_repostaje <- pl$modo_repostaje
+        out$plan_paradas <- paste(pl$paradas, collapse = ",")
+        out$plan_compuestos <- paste(pl$nombres_compuestos, collapse = ",")
+        if (!is.null(pl$repostajes_l) && length(pl$repostajes_l) > 0) {
+          out$plan_repostajes_l <- paste(pl$repostajes_l, collapse = ",")
+        }
+      }
+      out
+    }
+
+    output$descargar_html <- shiny::downloadHandler(
+      filename = function() sprintf("informe-post-carrera-%s.html", format(Sys.Date(), "%Y%m%d")),
+      content = function(ruta_salida) {
+        p <- parametros()
+        params_inf <- armar_parametros_informe()
+        resumen_duelo <- tryCatch({
+          if (is.null(duelo)) {
+            NULL
+          } else {
+            args <- duelo()
+            args$n_sim <- 250
+            args$semilla <- CFG$semilla
+            res_d <- do.call(simular_duelo, args)
+            res_d$rival_ritmo <- args$rival$ritmo_s
+            res_d
+          }
+        }, error = function(e) NULL)
+        generar_informe_html(p$datos, params_inf, salida = ruta_salida, duelo = resumen_duelo)
+      }
+    )
 
     dir_trabajo <- file.path(tempdir(), paste0("informe-shiny-", session$token))
     dir.create(dir_trabajo, showWarnings = FALSE, recursive = TRUE)
@@ -66,51 +135,12 @@ mod_informe_server <- function(id, parametros, raiz, duelo = NULL) {
       qmd <- normalizePath(file.path(raiz, "reports", "informe-post-carrera.qmd"),
                            winslash = "/", mustWork = TRUE)
 
-      m <- p$modelo
-      sc <- p$sc
-      # Quarto recibe todo como texto: nada de NA (romperían el .qmd).
-      parametros_qmd <- list(
-        laps_path = normalizePath(rds, winslash = "/"),
-        capacidad_l = p$capacidad_l,
-        consumo_l_vuelta = p$consumo,
-        perdida_parada_s = p$perdida_parada_s,
-        sc_cada_n_vueltas = 1 / sc$tasa,
-        sc_duracion_media_vueltas = sc$duracion_media,
-        sc_penalizacion_s_por_vuelta = sc$penalizacion,
-        sc_factor_consumo = sc$factor_consumo,
-        perdida_parada_sc_s = sc$perdida_parada_s,
-        reserva_l = p$reserva_l,
-        tiempo_extra_parada_s = p$extra_parada_s,
-        peso_auto_piloto_kg = if (is.na(m$peso_auto_piloto_kg)) CFG$peso_auto_piloto_kg else m$peso_auto_piloto_kg,
-        densidad_gasolina_kg_l = m$densidad_gasolina_kg_l,
-        exponente_peso = m$exponente_peso,
-        tiempo_optimo_s = if (is.na(m$tiempo_optimo_s)) num_input(p$tiempo_base, 90) else m$tiempo_optimo_s,
-        degradacion_s_vuelta = num_input(m$degradacion_s_vuelta, 0)
+      parametros_qmd <- armar_parametros_informe(
+        laps_path = normalizePath(rds, winslash = "/")
       )
+      duelo_args <- tryCatch(if (is.null(duelo)) NULL else duelo(), error = function(e) NULL)
 
-      # Resumen del duelo para el PDF: se calcula aquí (en la app) y el .qmd
-      # solo lo presenta. Si algo falla, el informe sale sin esa sección.
-      resumen_duelo <- tryCatch({
-        if (is.null(duelo)) {
-          NULL
-        } else {
-          args <- duelo()
-          args$n_sim <- NULL
-          args$semilla <- NULL
-          do.call(simular_duelo, c(args, list(n_sim = 300)))
-        }
-      }, error = function(e) NULL)
-      if (!is.null(resumen_duelo)) {
-        parametros_qmd$duelo_rival_ritmo <- duelo()$rival$ritmo_s
-        parametros_qmd$duelo_prob_delante <- resumen_duelo$prob_objetivo
-        parametros_qmd$duelo_prob_ic_inf <- resumen_duelo$prob_objetivo_ic_inf
-        parametros_qmd$duelo_prob_ic_sup <- resumen_duelo$prob_objetivo_ic_sup
-        parametros_qmd$duelo_vueltas_detras <- resumen_duelo$vueltas_detras_mediana
-        parametros_qmd$duelo_tiempo_perdido <- resumen_duelo$tiempo_perdido_medio_s
-        parametros_qmd$duelo_gap_final <- resumen_duelo$gap_final_mediano_s
-      }
-
-      proceso(iniciar_informe_pdf(raiz, qmd, parametros_qmd, salida))
+      proceso(iniciar_informe_pdf(raiz, qmd, parametros_qmd, salida, duelo_args = duelo_args))
       salida_pdf(salida)
     })
 
@@ -137,7 +167,7 @@ mod_informe_server <- function(id, parametros, raiz, duelo = NULL) {
     output$estado_informe <- shiny::renderUI({
       e <- estado()
       switch(e$estado,
-        vacio = shiny::helpText("Aún no has generado el informe en esta sesión."),
+        vacio = shiny::helpText("Aún no has generado el PDF en esta sesión."),
         corriendo = shiny::tags$div(class = "alert alert-info py-2 mt-2",
                                     fontawesome::fa("spinner"),
                                     " Generando el PDF en segundo plano..."),
@@ -146,7 +176,7 @@ mod_informe_server <- function(id, parametros, raiz, duelo = NULL) {
                                 shiny::tags$pre(class = "small mb-0", e$mensaje)),
         listo = shiny::tags$div(class = "alert alert-success py-2 mt-2",
                                 fontawesome::fa("circle-check"),
-                                " Informe listo.")
+                                " Informe PDF listo.")
       )
     })
 

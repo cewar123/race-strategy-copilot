@@ -37,6 +37,7 @@ parametros_default <- function() {
     sc_duracion_media_vueltas = 3,
     sc_penalizacion_s_por_vuelta = 15,
     sc_factor_consumo = 0.6,
+    sc_factor_degradacion = 0.2,    # bajo SC el desgaste de goma cae drásticamente
 
     # Simulación
     n_sim = 1000,
@@ -67,10 +68,12 @@ parametros_default <- function() {
     delta_umbral_adelantamiento_s = 0.4,  # delta para 50% de pase por vuelta
     escala_adelantamiento_s = 0.15,       # sensibilidad de P(pase) al delta
     coste_aire_sucio_s = 0.25,            # tiempo perdido por vuelta pegado
+    umbral_aire_sucio_s = 1.0,            # gap por debajo del cual entra aire sucio
     dificultad_pista = 0.7,               # 0.3 callejero ... 1.0 pista rápida
     umbral_pegado_s = 0.5,                # gap para considerarse «pegado»
     gap_por_posicion_s = 1.0,             # gap medio entre posiciones
     rival_desvio_s = 0.3,                 # incertidumbre del ritmo rival
+    rival_desvio_vuelta_s = 0.15,         # variabilidad vuelta a vuelta del rival
     rival_paradas = 2,
     n_sim_duelo = 500,
     sc_agrupa_s_por_vuelta = 5,           # el pelotón se junta bajo SC
@@ -93,7 +96,7 @@ rutas_demo <- function(raiz = ".") {
   )
 }
 etiquetas_demo <- c(
-  "sprint" = "Sprint · 60 vueltas (3 stints, 1 SC)",
-  "resistencia" = "Resistencia · 120 vueltas (4 stints, 2 pilotos, 2 SC)",
-  "duelo" = "Duelo · 2 coches (60 vueltas cada uno)"
+  "sprint" = "Sprint (60 v \u00b7 blando/medio/duro)",
+  "resistencia" = "Resistencia (120 v \u00b7 2 pilotos, 3 gomas)",
+  "duelo" = "Duelo entre 2 coches (60 v cada uno)"
 )

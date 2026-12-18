@@ -4,19 +4,13 @@ Registro breve de decisiones (estilo ADR) para que no se reviertan por
 descuido. Al cambiar una de estas reglas, actualizar aquí y en el
 `CHANGELOG.md`.
 
-## ADR-0001: el núcleo es R base, sin paquete R
+## ADR-0001: paquete R formal `racestrategy` + compatibilidad con `cargar_nucleo()`
 
-**Contexto:** el MVP es un conjunto de scripts R + Shiny, no una librería
-publicada. Convertirlo en paquete obligaría a roxygen/NAMESPACE e instalación
-en cada ejecución.
+**Contexto:** el MVP nació como scripts R sueltos cargados con `source()`, sin `DESCRIPTION`, `NAMESPACE` ni `man/`, lo que impedía pasar `R CMD check` y forzaba `renv` con `snapshot.type = "all"`.
 
-**Decisión:** mantener `R/` como scripts con un loader único
-(`R/cargar_nucleo.R`) y `CFG` global (`R/config.R`). Las dependencias externas
-solo se usan con `requireNamespace()` (readxl, callr, shiny...).
+**Decisión:** empaquetar el núcleo en `DESCRIPTION`/`NAMESPACE`/`man/` (`racestrategy`), introduciendo constructores S3 validados (`especificacion_coche()`, `especificacion_sc()`, `especificacion_circuito()`) en `R/domain.R`, manteniendo `R/cargar_nucleo.R` para desarrollo rápido sin reinstalar.
 
-**Consecuencia:** si el proyecto crece (más de un consumidor del núcleo o se
-publica en CRAN), migrar a paquete. El loader centralizado hace esa migración
-barata.
+**Consecuencia:** `R CMD check --no-manual` pasa limpio (0 errores/warnings/notas), la app puede instalarse dentro de contenedores (`Dockerfile`) y `renv` usa `snapshot.type = "implicit"`.
 
 ## ADR-0002: una única trayectoria de combustible
 
@@ -56,18 +50,13 @@ aviso de desactualizado compara `clave_mc()` con la clave del último cálculo.
 **Consecuencia:** la UI puede mostrar resultados antiguos de forma explícita;
 nunca en silencio.
 
-## ADR-0005: el informe se genera en segundo plano
+## ADR-0005: el informe ofrece HTML instantáneo y PDF asíncrono
 
-**Contexto:** Quarto + LaTeX tarda varios segundos y bloqueaba la sesión
-dentro de `downloadHandler`.
+**Contexto:** Quarto + LaTeX tarda varios segundos, bloqueaba la sesión y exige ~1 GB en despliegues web gratuitos. Además `mod_informe` no pasaba el plan personalizado al informe y `tiempo_base` se confundía con `tiempo_optimo_s`.
 
-**Decisión:** `iniciar_informe_pdf()` lanza el render con `callr::r_bg()`; la
-UI consulta el estado con `reactivePoll` y habilita la descarga cuando el PDF
-existe. Los datos viajan por RDS y la raíz del repo se pasa como parámetro.
-Sin `callr`, se renderiza en primer plano.
+**Decisión:** añadir `generar_informe_html()` (HTML autocontenido con gráficos base64 en R puro, cero dependencias externas) junto a `iniciar_informe_pdf()` (`callr::r_bg()`, evaluando también el duelo dentro del subproceso) y unificar cálculos en `preparar_datos_informe()` incluyendo el plan personalizado.
 
-**Consecuencia:** la generación no bloquea; el botón de descarga solo aparece
-cuando el archivo está listo.
+**Consecuencia:** la descarga funciona al instante en cualquier servidor (Docker/nube sin LaTeX), el PDF sigue disponible en segundo plano y app/HTML/PDF muestran exactamente el mismo modelo y plan.
 
 ## ADR-0006: ingesta tolerante con lo raro, estricta con lo imposible
 

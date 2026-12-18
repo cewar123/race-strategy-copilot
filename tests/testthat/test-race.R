@@ -115,3 +115,32 @@ test_that("delta_necesario: k = 0 no pide ritmo y k > 0 devuelve un delta cohere
     expect_gte(res$extra_s, 0)
   }
 })
+
+test_that("sin coche fantasma: con pista imposible de pasar, no se atraviesa al rival", {
+  res <- do.call(simular_duelo, args_duelo(
+    paradas = integer(0),
+    rival = list(gap_inicial_s = 1, ritmo_s = 98, desvio_s = 0,
+                 desvio_vuelta_s = 0, n_paradas = 0),
+    dificultad_pista = 1e-6, coste_aire_sucio_s = 0.2,
+    n_sim = 30, semilla = 1
+  ))
+  expect_lt(res$prob_objetivo, 0.05)
+  expect_gt(res$vueltas_detras_mediana, 10)
+})
+
+test_that("posiciones bidireccionales: parar después de pasar devuelve la posición al rival", {
+  # Pasamos en pista pronto (vuelta ~4-8), paramos en v.40 mientras el rival no para (0 paradas)
+  res <- do.call(simular_duelo, args_duelo(
+    vueltas_totales = 50,
+    paradas = 40,
+    perdida_parada_s = 30,
+    tiempo_optimo_s = 94,
+    degradacion_s_vuelta = 0,
+    rival = list(gap_inicial_s = 0.5, ritmo_s = 95.2, desvio_s = 0,
+                 desvio_vuelta_s = 0, n_paradas = 0),
+    dificultad_pista = 1, delta_umbral_s = 0.2, coste_aire_sucio_s = 0,
+    n_sim = 40, semilla = 1
+  ))
+  # En 50 vueltas con +30s de parada vs rival sin parar, no recuperamos los 30s en 10 vueltas
+  expect_lt(res$prob_objetivo, 0.2)
+})

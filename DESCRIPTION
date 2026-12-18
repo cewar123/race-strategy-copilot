@@ -1,0 +1,43 @@
+Package: racestrategy
+Title: Race Strategy and Tyre Copilot
+Version: 0.2.0
+Authors@R: person("Equipo", "Race Strategy", role = c("aut", "cre"),
+                  email = "noreply@example.com")
+Description: Herramienta de estrategia de carrera y degradacion de neumaticos
+    en R y Shiny: calcula planes de paradas y combustible, simula escenarios
+    Monte Carlo con Safety Car, modela duelos y adelantamientos en tiempo,
+    estima degradacion de neumaticos desde tiempos de vuelta y genera informes
+    post-carrera en HTML y PDF.
+License: MIT + file LICENSE
+Encoding: UTF-8
+LazyData: false
+Depends:
+    R (>= 4.4.0)
+Imports:
+    stats,
+    tools,
+    utils
+Suggests:
+    bslib,
+    callr,
+    fontawesome,
+    knitr,
+    pkgload,
+    plotly,
+    readxl,
+    rmarkdown,
+    shiny,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Collate:
+    'config.R'
+    'domain.R'
+    'load.R'
+    'fuel.R'
+    'plan.R'
+    'simulation.R'
+    'race.R'
+    'strategy_search.R'
+    'tyres.R'
+    'report.R'
+    'cargar_nucleo.R'

@@ -2,6 +2,8 @@
 # demo y fuerza los outputs principales de las tres vistas.
 # Se salta si no están los paquetes de UI (en CI solo se instala testthat).
 test_that("la app completa arranca y calcula con la demo", {
+  skip_if(is.null(RAIZ) || !file.exists(file.path(RAIZ, "app", "app_server.R")),
+          "app/ no disponible fuera del árbol fuente")
   for (paquete in c("shiny", "bslib", "plotly", "fontawesome")) {
     skip_if_not_installed(paquete)
   }
@@ -9,6 +11,7 @@ test_that("la app completa arranca y calcula con la demo", {
   RUTA_DEMOS <- rutas_demo(raiz)
   ETIQUETAS_DEMO <- etiquetas_demo
   RUTA_DEMO <- RUTA_DEMOS[["sprint"]]
+  PRESETS_CATEGORIA <- presets_categoria()
   for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
                     "mod_carrera.R", "mod_neumaticos.R", "mod_comparador.R",
                     "mod_informe.R", "app_server.R")) {
@@ -18,7 +21,8 @@ test_that("la app completa arranca y calcula con la demo", {
   shiny::testServer(server, {
     session$setInputs(
       reserva_l = 0, tiempo_extra_parada_s = 0,
-      capacidad_l = 100, consumo_manual = 1.8, usar_consumo_estimado = TRUE,
+      capacidad_l = 100, combustible_inicial_l = 100,
+      consumo_manual = 1.8, usar_consumo_estimado = TRUE,
       vueltas_totales = 60, perdida_parada_s = 25,
       peso_auto_piloto_kg = 1200, densidad_gasolina_kg_l = 0.74,
       tiempo_optimo_s = NA_real_, degradacion_s_vuelta = NA_real_,
@@ -30,6 +34,7 @@ test_that("la app completa arranca y calcula con la demo", {
       sc_cada_n_vueltas = 100, sc_duracion_media_vueltas = 3,
       sc_penalizacion_s_por_vuelta = 15, sc_consumo_pct = 60,
       perdida_parada_sc_s = 12, n_sim_mc = 500,
+      preset_categoria = "",
       "plan-n_paradas_plan" = 2, "plan-modo_repostaje" = "lleno",
       "plan-parada_lap_1" = 20, "plan-parada_lap_2" = 40,
       "plan-compuesto_stint_1" = "medio", "plan-compuesto_stint_2" = "medio",
@@ -77,6 +82,13 @@ test_that("la app completa arranca y calcula con la demo", {
     expect_equal(nrow(parametros()$datos), 120)
     expect_equal(length(unique(parametros()$datos$coche)), 2)
     expect_error(invisible(output[["comparador-tabla_comparador"]]), NA)
+
+    # Cambiar n_paradas_plan sin recalcular MC NO debe eliminar "Personalizado"
+    session$setInputs("plan-n_paradas_plan" = 3)
+    expect_equal(plan()$n_paradas, NULL)
+    expect_equal(length(plan()$paradas), 3L)
+    expect_error(invisible(output[["estrategia-tabla_estrategia"]]), NA)
+    expect_error(invisible(output[["neumaticos-tabla_compuestos"]]), NA)
 
     # Restaurar una sesión guardada no debe fallar (aplica updates de inputs).
     ruta_sesion <- tempfile(fileext = ".rds")

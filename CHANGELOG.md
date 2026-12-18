@@ -3,6 +3,33 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 El proyecto no publica versiones numeradas todavía (MVP en curso).
 
+## [0.2.0] - 2026-12-18
+
+### Añadido
+- **Paquete R formal (`racestrategy`)**: `DESCRIPTION`, `NAMESPACE`, `LICENSE`, `.Rbuildignore` y 68 páginas en `man/*.Rd` con `R CMD check --no-manual` en verde (0 errores, 0 warnings, 0 notas).
+- **Modelos de dominio S3 y presets (`R/domain.R`)**: `especificacion_coche()`, `especificacion_sc()`, `especificacion_circuito()` y `presets_categoria()` (`GT3`, `TCR`, `Monoplaza`, `Simracing`) integrados en el sidebar.
+- **Carga inicial parcial de combustible** (`combustible_inicial_l`) en trayectoria, resumen, buscador, simulación Monte Carlo, duelo, informes y UI.
+- **Informe HTML instantáneo sin LaTeX (`generar_informe_html()`)** junto al PDF Quarto, ambos alimentados por `preparar_datos_informe()` incluyendo el plan personalizado y el duelo calculado fuera del hilo principal de Shiny.
+- **Ingesta ampliada (`R/load.R`)**: tiempos `m:ss.xxx` / `mm:ss,xxx` / `hh:mm:ss.xxx`, CSVs mínimos de 2 columnas (`vuelta`, `tiempo_vuelta_s`), banderas de pit (`pit`/`box`/`in`/`out`) y detección automática de vueltas de box por MAD cuando faltan sensores.
+- **Regresión por compuesto (`ajustar_degradacion_por_compuesto()`)** y estimación de consumo por coche (`estimar_consumo_por_coche()`).
+- **Contenedor y CI ampliado**: `Dockerfile`, `.dockerignore` y workflow `.github/workflows/ci.yml` con `rcmd-check` + `tests-completos` (Shiny `testServer` + informes).
+
+### Cambiado
+- **Monte Carlo vectorizado y Markov SC (`R/simulation.R`)**: matrices `[n_sim x vueltas]`, transición Verde ↔ SC sin eventos solapados y desgaste de neumáticos atenuado bajo SC (`sc_factor_degradacion`).
+- **Buscador de estrategias (`R/strategy_search.R`)**: combinaciones reales no monótonas de compuestos y patrones de parada anclados al `cliff` de cada compuesto.
+- **Regresión de neumáticos (`R/tyres.R`)**: descuento físico previo del peso del combustible (eliminando colinealidad con `vueltas_stint`), exclusión de `es_pit_lap` e interacción por `tipo_neumatico`.
+- **Duelo (`R/race.R`)**: bloqueo físico detrás del rival (sin «coche fantasma»), adelantamientos bidireccionales al parar más tarde, variabilidad vuelta a vuelta del rival y `umbral_aire_sucio_s` configurable.
+- **Shiny UX**: botón para volver a las demos tras subir un CSV, selector de rival real desde el CSV en `mod_carrera`, `debounce` en el duelo, aviso de desactualización en `delta_necesario`, boxplot del comparador filtrado en verde y gráficos de neumáticos por compuesto.
+- **Demos (`data/demo/generar_datos_sinteticos.R`) y plantilla (`data/templates/laps_template.csv`)**: paradas realistas con tiempo de pit stop, offsets por compuesto y filas de ejemplo en la plantilla.
+
+### Corregido
+- `mod_plan` no volcaba la recomendación o sesión restaurada si `n_paradas` y `modo_repostaje` coincidían con los actuales (`version_aplicar`).
+- `mod_estrategia` eliminaba la fila `Personalizado` de la comparativa al cambiar `n_paradas` antes de recalcular el Monte Carlo.
+- `mod_informe` ignoraba el plan personalizado, confundía `tiempo_base` con `tiempo_optimo_s` (doble conteo de peso) y bloqueaba Shiny al simular el duelo antes de lanzar `callr`.
+- `render_informe_pdf()` enviaba flags `-P` huérfanos ante parámetros `NULL`/`NA`, y `preparar_datos_informe()` fallaba cuando faltaba `combustible_l`.
+- `app_server.R` desactivaba `usar_consumo_estimado` al restaurar sesión y mostraba el nombre de un CSV erróneo en verde.
+- `patrones()` en `R/strategy_search.R` comparaba contra valores en lugar de `names(unicos)`.
+
 ## [Unreleased] - 2026-12-17
 
 ### Añadido
