@@ -4,7 +4,7 @@
 # repetir la lista de source() cada uno: si se añade un archivo, se añade
 # aquí una sola vez. El orden importa: config.R define CFG, que usan el
 # resto de archivos como valor por defecto de sus argumentos.
-cargar_nucleo <- function(raiz = ".") {
+cargar_nucleo <- function(raiz = ".", envir = parent.frame()) {
   archivos <- c(
     "config.R",          # CFG: parámetros por defecto
     "load.R",            # ingesta y normalización
@@ -16,7 +16,9 @@ cargar_nucleo <- function(raiz = ".") {
     "report.R"           # resumen y render del informe
   )
   for (archivo in archivos) {
-    source(file.path(raiz, "R", archivo), encoding = "UTF-8")
+    # Se carga en `envir` (por defecto, el entorno de quien llama): la app
+    # Shiny, el chunk del informe o el test comparten un mismo espacio.
+    source(file.path(raiz, "R", archivo), encoding = "UTF-8", local = envir)
   }
   invisible(archivos)
 }

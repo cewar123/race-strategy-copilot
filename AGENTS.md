@@ -2,7 +2,7 @@
 
 ## Estado actual
 
-- MVP completo y verificado: núcleo en `R/` (solo R base + `stats`/`utils`/`tools`), app Shiny modular en `app/` (`app.R` arranca, `ui.R`/`server.R` y `mod_plan/estrategia/neumaticos/comparador/informe.R`), tests `testthat` del núcleo y de integración de la app en verde, tres demos sintéticas en `data/demo/` (sprint, resistencia y duelo de dos coches), plantilla en `data/templates/laps_template.csv`, informe en `reports/informe-post-carrera.qmd` (PDF OK) y `README.md` en español. Repo con git y CI (`.github/workflows/ci.yml`); `renv` en estado consistente (`snapshot.type = "all"`). Vídeo de 2 min pendiente (capturas en `docs/capturas/`).
+- MVP completo y verificado: núcleo en `R/` (solo R base + `stats`/`utils`/`tools`), app Shiny modular en `app/` (`app.R` arranca, `app_ui.R`/`app_server.R` y `mod_plan/estrategia/neumaticos/comparador/informe.R`), tests `testthat` del núcleo y de integración de la app en verde, tres demos sintéticas en `data/demo/` (sprint, resistencia y duelo de dos coches), plantilla en `data/templates/laps_template.csv`, informe en `reports/informe-post-carrera.qmd` (PDF OK) y `README.md` en español. Repo con git y CI (`.github/workflows/ci.yml`); `renv` en estado consistente (`snapshot.type = "all"`). Vídeo de 2 min pendiente (capturas en `docs/capturas/`).
 - Arquitectura y decisiones vigentes (no revertirlas sin motivo): `R/cargar_nucleo.R` es el loader único (app, tests e informe); `R/config.R` centraliza TODOS los defaults (`CFG`) y las funciones los usan como valores por defecto; `R/fuel.R` tiene la ÚNICA trayectoria de combustible (`niveles_combustible()`), compartida por plan determinista, resumen y simulación; `R/plan.R` construye el plan desde la UI de forma pura (`construir_plan()`); `R/simulation.R` y `R/strategy_search.R` separan simulación de búsqueda de estrategia; la app comparte `parametros()` entre módulos y la clave de caché del Monte Carlo se DERIVA de ella (`clave_mc`), no se enumeran inputs a mano.
 - Recálculo híbrido: determinista en vivo; simulación de escenarios (Monte Carlo por dentro; en UI/README/PDF se llama «simulación de escenarios») solo con el botón `recalcular_mc` + aviso de desactualizado. No volver a auto-recalcularla en cada cambio.
 - Reglas de UI que costó aprender: las tarjetas de gráficos necesitan `fill = FALSE`; los inputs dinámicos del plan se leen con `isolate()` al renderizar y su estado vive en el módulo (`reactiveValues`), no en el servidor global; `updateRadioButtons`/`updateSelectInput` usan `selected=`, no `value=`.
@@ -20,7 +20,7 @@
 
 ```text
 R/  cargar_nucleo.R config.R load.R fuel.R plan.R simulation.R strategy_search.R tyres.R report.R
-app/  app.R ui.R server.R mod_plan.R mod_estrategia.R mod_neumaticos.R mod_comparador.R mod_informe.R
+app/  app.R app_ui.R app_server.R mod_plan.R mod_estrategia.R mod_neumaticos.R mod_comparador.R mod_informe.R
 data/demo/  data/templates/laps_template.csv
 reports/informe-post-carrera.qmd
 tests/testthat/  (+ tests/testthat.R)

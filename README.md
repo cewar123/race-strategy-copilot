@@ -168,7 +168,7 @@ Capturas con la demo sintética (`data/demo/datos_sinteticos.csv`).
 | `R/tyres.R` | Regresión de degradación de neumáticos |
 | `R/report.R` | Resumen de carrera, formato y render del informe con Quarto |
 | `app/app.R` | Arranque de la app |
-| `app/ui.R`, `app/server.R` | UI y estado compartido |
+| `app/app_ui.R`, `app/app_server.R` | UI y estado compartido |
 | `app/mod_plan.R` | Módulo del plan de paradas editable |
 | `app/mod_estrategia.R` | Vista Estrategia (simulación, KPIs, gráficos, sugerencia) |
 | `app/mod_neumaticos.R` | Vista Neumáticos |

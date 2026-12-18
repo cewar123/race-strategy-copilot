@@ -50,7 +50,7 @@ El proyecto no publica versiones numeradas todavía (MVP en curso).
 ### Cambiado
 
 - La app monolítica (`app/app.R`, ~1200 líneas) se dividió en módulos:
-  `app/ui.R`, `app/server.R`, `app/mod_plan.R`, `app/mod_estrategia.R`,
+  `app/app_ui.R`, `app/app_server.R`, `app/mod_plan.R`, `app/mod_estrategia.R`,
   `app/mod_neumaticos.R`, `app/mod_informe.R` y `app/helpers.R`.
 - La clave de caché del Monte Carlo se deriva de `parametros()` en vez de
   enumerar inputs a mano.

@@ -11,7 +11,7 @@ test_that("la app completa arranca y calcula con la demo", {
   RUTA_DEMO <- RUTA_DEMOS[["sprint"]]
   for (archivo in c("helpers.R", "mod_plan.R", "mod_estrategia.R",
                     "mod_neumaticos.R", "mod_comparador.R", "mod_informe.R",
-                    "server.R")) {
+                    "app_server.R")) {
     source(file.path(raiz, "app", archivo), local = TRUE, encoding = "UTF-8")
   }
 
