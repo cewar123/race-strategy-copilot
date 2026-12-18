@@ -28,8 +28,8 @@ semántica.
 `combustible_restante_por_vuelta()` es un envoltorio de tabla y la simulación
 usa el vector directamente (con consumo y factor de SC por vuelta).
 
-**Consecuencia:** cualquier cambio de semántica (reserva, manera de recortar
-la carga al tanque) se hace una vez y afecta a todos por igual.
+**Consecuencia:** cualquier cambio de semántica (margen de seguridad, manera
+de recortar la carga al tanque) se hace una vez y afecta a todos por igual.
 
 ## ADR-0003: app modular con un `parametros()` compartido
 
@@ -78,3 +78,20 @@ mensaje claro.
 **Consecuencia:** mejor un error explícito que una tabla silenciosamente mal
 interpretada. Las unidades en milisegundos se detectan por umbral (> 1 hora
 de mediana por vuelta), no por adivinar caso a caso.
+
+## ADR-0007: la masa de referencia del modelo de peso es fija
+
+**Contexto:** `masa_ref` incluía el margen de seguridad en litros. Como
+`tiempo = referencia × (masa_total / masa_ref)^exponente`, subir el margen
+reducía los tiempos modelados: el coche «adelgazaba» por aumentar un margen de
+seguridad, que es al revés de lo esperado.
+
+**Decisión:** `masa_ref = peso auto+piloto + combustible_referencia_l × densidad`,
+con `combustible_referencia_l` en `CFG` (0 = tanque vacío). El margen de
+seguridad queda solo para factibilidad/riesgo y para calcular cargas del modo
+«justo».
+
+**Consecuencia:** el margen es una decisión de riesgo y no toca el ritmo
+modelado. El nombre visible del parámetro es «Margen de seguridad» (el
+identificador interno sigue siendo `reserva_l` por compatibilidad de la
+interfaz de datos y del informe).

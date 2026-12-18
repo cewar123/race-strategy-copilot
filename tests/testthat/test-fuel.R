@@ -98,6 +98,15 @@ test_that("tiempo total del plan: más paradas bajan la degradación acumulada",
   expect_lt(dos$tiempo_vueltas_s, una$tiempo_vueltas_s)
 })
 
+test_that("la masa de referencia es fija: el margen no altera el tiempo modelado", {
+  # Tanque vacío = referencia: el tiempo es el de referencia, sin depender
+  # de la reserva configurada.
+  expect_equal(tiempo_vuelta_modelo(0, 5, 1200, tiempo_optimo_s = 90,
+                                    exponente_peso = 0.3), 90)
+  expect_gt(tiempo_vuelta_modelo(50, 1, 1200, tiempo_optimo_s = 90,
+                                exponente_peso = 0.3), 90)
+})
+
 test_that("combustible negativo no hace el coche más ligero que en vacío", {
   en_vacio <- tiempo_vuelta_modelo(-50, 10, 1200, tiempo_optimo_s = 90,
                                    degradacion_s_vuelta = 0.1)

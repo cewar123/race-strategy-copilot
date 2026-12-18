@@ -223,12 +223,12 @@ server <- function(input, output, session) {
       return(shiny::tags$p(class = "small text-warning",
                            "Completa peso y tiempo óptimo para activar el modelo."))
     }
-    masa_reserva <- mp$peso_auto_piloto_kg + reserva() * mp$densidad_gasolina_kg_l
+    masa_ref <- mp$peso_auto_piloto_kg + CFG$combustible_referencia_l * mp$densidad_gasolina_kg_l
     masa_lleno <- mp$peso_auto_piloto_kg + capacidad_r() * mp$densidad_gasolina_kg_l
-    delta <- mp$tiempo_optimo_s * ((masa_lleno / masa_reserva)^mp$exponente_peso - 1)
+    delta <- mp$tiempo_optimo_s * ((masa_lleno / masa_ref)^mp$exponente_peso - 1)
     shiny::tags$p(class = "small text-muted",
-                  sprintf("Masa con reserva: %g kg · tanque lleno: %g kg · llevarlo lleno cuesta ≈ %.2f s/vuelta.",
-                          masa_reserva, masa_lleno, delta))
+                  sprintf("Masa de referencia: %g kg · tanque lleno: %g kg · llevarlo lleno cuesta ≈ %.2f s/vuelta.",
+                          masa_ref, masa_lleno, delta))
   })
 
   output$texto_sc_derivado <- shiny::renderUI({

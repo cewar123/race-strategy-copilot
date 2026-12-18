@@ -149,12 +149,14 @@ escenarios_paradas <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
 }
 
 # Tiempo de vuelta del modelo peso+neumáticos para una masa y un punto del
-# stint: `tiempo_optimo_s` es la vuelta con goma nueva y combustible de
-# referencia (`reserva_l`); la masa manda vía exponente (0.3 ≈ regla empírica).
+# stint: `tiempo_optimo_s` es la vuelta de referencia con goma nueva y la
+# carga `combustible_referencia_l` (tanque vacío por defecto); la masa manda
+# vía exponente (0.3 ≈ regla empírica).
 tiempo_vuelta_modelo <- function(combustible_l, vueltas_stint, peso_auto_piloto_kg,
                                  densidad_gasolina_kg_l = CFG$densidad_gasolina_kg_l,
                                  exponente_peso = CFG$exponente_peso,
-                                 reserva_l = CFG$reserva_l, tiempo_optimo_s,
+                                 combustible_referencia_l = CFG$combustible_referencia_l,
+                                 tiempo_optimo_s,
                                  degradacion_s_vuelta = 0,
                                  offset_compuesto_s = 0,
                                  vuelta_cliff = Inf, salto_cliff_s = 0,
@@ -163,7 +165,7 @@ tiempo_vuelta_modelo <- function(combustible_l, vueltas_stint, peso_auto_piloto_
   # ligero que vacío": la masa de gasolina nunca baja de cero.
   combustible_l <- pmax(combustible_l, 0)
   masa_total <- peso_auto_piloto_kg + combustible_l * densidad_gasolina_kg_l
-  masa_ref <- peso_auto_piloto_kg + reserva_l * densidad_gasolina_kg_l
+  masa_ref <- peso_auto_piloto_kg + combustible_referencia_l * densidad_gasolina_kg_l
   # Caída abrupta (cliff): tras `vuelta_cliff` del stint hay un salto y la
   # degradación se acelera. Es el paso de "usable" a "roto" sin término medio.
   sobre_cliff <- pmax(0, vueltas_stint - vuelta_cliff)
@@ -241,16 +243,20 @@ tiempo_total_plan <- function(vueltas_totales, capacidad_l, consumo_l_vuelta,
     }
     tray$tiempo_vuelta_s <- tiempo_vuelta_modelo(
       tray$combustible_l, tray$vueltas_stint, peso_auto_piloto_kg,
-      densidad_gasolina_kg_l, exponente_peso, reserva_l,
-      tiempo_optimo_s, deg_v, offset_v, cliff_v, salto_v, deg_cliff_v
+      densidad_gasolina_kg_l, exponente_peso,
+      tiempo_optimo_s = tiempo_optimo_s, degradacion_s_vuelta = deg_v,
+      offset_compuesto_s = offset_v, vuelta_cliff = cliff_v,
+      salto_cliff_s = salto_v, degradacion_cliff_s_vuelta = deg_cliff_v
     )
   } else {
     base <- if (is.na(tiempo_base_s)) 0 else tiempo_base_s
     tray$tiempo_vuelta_s <- tiempo_vuelta_modelo(
       tray$combustible_l, tray$vueltas_stint,
       ifelse(is.na(peso_auto_piloto_kg), CFG$peso_auto_piloto_kg, peso_auto_piloto_kg),
-      densidad_gasolina_kg_l, 0, reserva_l,
-      base, deg_v, offset_v, cliff_v, salto_v, deg_cliff_v
+      densidad_gasolina_kg_l, 0,
+      tiempo_optimo_s = base, degradacion_s_vuelta = deg_v,
+      offset_compuesto_s = offset_v, vuelta_cliff = cliff_v,
+      salto_cliff_s = salto_v, degradacion_cliff_s_vuelta = deg_cliff_v
     )
   }
   tiempo_vueltas <- sum(tray$tiempo_vuelta_s)

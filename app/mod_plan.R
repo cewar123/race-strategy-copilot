@@ -15,7 +15,7 @@ mod_plan_ui <- function(id) {
                                     "Justo por stint" = "justo",
                                     "Litros manuales" = "manual"),
                         selected = "lleno", inline = TRUE),
-    shiny::helpText("«Justo por stint»: carga solo lo del siguiente stint (+ reserva) ",
+    shiny::helpText("«Justo por stint»: carga solo lo del siguiente stint (+ margen de seguridad) ",
                     "y llegas a cada parada/meta casi en vacío."),
     shiny::uiOutput(ns("plan_inputs_ui")),
     shiny::actionButton(ns("reset_plan"), "Restablecer plan",
@@ -40,11 +40,11 @@ ui_resumen_plan <- function(plan, reserva) {
     collapse = " → "
   )
   estado_txt <- if (r$factible && !isTRUE(r$excede_capacidad)) {
-    sprintf("Factible con reserva de %.1f l", reserva)
+    sprintf("Factible con margen de %.1f l", reserva)
   } else if (r$factible) {
     "Factible, pero una carga supera el tanque (se llenará hasta arriba)"
   } else {
-    sprintf("No factible: baja de la reserva de %.1f l", reserva)
+    sprintf("No factible: baja del margen de %.1f l", reserva)
   }
   shiny::tags$div(
     class = ifelse(r$factible && !isTRUE(r$excede_capacidad),

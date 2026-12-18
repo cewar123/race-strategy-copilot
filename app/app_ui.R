@@ -46,13 +46,16 @@ ui <- bslib::page_navbar(
     mod_plan_ui("plan"),
     bslib::layout_columns(
       col_widths = c(6, 6),
-      shiny::numericInput("reserva_l", "Reserva mínima (l)",
+      shiny::numericInput("reserva_l", "Margen de seguridad (l)",
                           value = CFG$reserva_l, min = 0, step = 0.5),
       shiny::numericInput("tiempo_extra_parada_s",
                           "Extra gomas/conductor (s)",
                           value = CFG$tiempo_extra_parada_s, min = 0, step = 1),
       fill = FALSE
     ),
+    shiny::helpText("Margen de seguridad: mínimo de combustible al terminar cada ",
+                    "vuelta para considerarla segura. No es un depósito aparte; ",
+                    "súbelo si el consumo es variable o tienes pocos datos."),
     shiny::uiOutput("resumen_plan"),
 
     shiny::p(class = "sidebar-title-custom", "Coche y carrera"),
@@ -91,19 +94,19 @@ ui <- bslib::page_navbar(
         ),
         bslib::layout_columns(
           col_widths = c(6, 6),
-          shiny::numericInput("tiempo_optimo_s", "Óptimo goma nueva (s) — auto si vacío",
+          shiny::numericInput("tiempo_optimo_s", "Vuelta de referencia (s) · goma nueva",
                               value = NA_real_, min = 10, step = 0.1),
-          shiny::numericInput("degradacion_s_vuelta", "Degradación (s/vuelta) — auto si vacío",
+          shiny::numericInput("degradacion_s_vuelta", "Degradación (s/vuelta de stint)",
                               value = NA_real_, min = 0, step = 0.01),
           fill = FALSE
         ),
         shiny::numericInput("exponente_peso", "Exponente de peso (0.3 ≈ empírico)",
                             value = CFG$exponente_peso, min = 0, max = 1, step = 0.05),
         shiny::uiOutput("texto_masas"),
-        shiny::helpText("Tiempo de vuelta ∝ (masa total / masa con reserva)^exponente ",
-                        "+ degradación. El «óptimo» es con goma nueva y la reserva indicada. ",
-                        "Vacío = auto desde los datos (óptimo = percentil 5 en verde; ",
-                        "degradación = pendiente de la regresión de neumáticos).")
+        shiny::helpText("Tiempo de vuelta ∝ (masa total / masa de referencia)^exponente ",
+                        "+ degradación. La referencia es la vuelta con goma nueva y tanque ",
+                        "vacío. Vacío = auto desde los datos (referencia = percentil 5 en ",
+                        "verde; degradación = pendiente de la regresión de neumáticos).")
       ),
       bslib::accordion_panel(
         "Compuestos y cliffs",
@@ -129,11 +132,11 @@ ui <- bslib::page_navbar(
         ),
         bslib::layout_columns(
           col_widths = c(4, 4, 4),
-          shiny::numericInput("cliff_blando_vueltas", "Cliff blando (vuelta)",
+          shiny::numericInput("cliff_blando_vueltas", "Cliff blando (vuelta del stint)",
                               value = CFG$cliff_blando_vueltas, min = 1, max = 80, step = 1),
-          shiny::numericInput("cliff_medio_vueltas", "Cliff medio (vuelta)",
+          shiny::numericInput("cliff_medio_vueltas", "Cliff medio (vuelta del stint)",
                               value = CFG$cliff_medio_vueltas, min = 1, max = 80, step = 1),
-          shiny::numericInput("cliff_duro_vueltas", "Cliff duro (vuelta)",
+          shiny::numericInput("cliff_duro_vueltas", "Cliff duro (vuelta del stint)",
                               value = CFG$cliff_duro_vueltas, min = 1, max = 80, step = 1),
           fill = FALSE
         ),
@@ -144,7 +147,7 @@ ui <- bslib::page_navbar(
     ),
 
     shiny::p(class = "sidebar-title-custom", "Safety Car"),
-    shiny::numericInput("sc_cada_n_vueltas", "Neutralización esperada cada (vueltas)",
+    shiny::numericInput("sc_cada_n_vueltas", "SC: 1 neutralización cada (vueltas)",
                         value = CFG$sc_cada_n_vueltas, min = 1, max = 10000, step = 10),
     shiny::uiOutput("texto_sc_derivado"),
     bslib::accordion(

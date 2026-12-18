@@ -40,9 +40,9 @@ mod_neumaticos_ui <- function(id) {
       bslib::card_header(fontawesome::fa("gauge-high"),
                          " Tiempo óptimo según gasolina a bordo y desgaste del stint"),
       plotly::plotlyOutput(ns("grafico_tiempo_optimo"), height = "340px"),
-      shiny::helpText("Modelo: tiempo óptimo × (masa total / masa con reserva)^exponente ",
+      shiny::helpText("Modelo: tiempo óptimo × (masa total / masa de referencia)^exponente ",
                       "+ degradación por vuelta de stint. Ajusta peso, densidad y ",
-                      "exponente en el panel izquierdo («Peso y tiempo óptimo»)."),
+                      "exponente en el panel izquierdo («Modelo de rendimiento»)."),
       full_screen = TRUE, fill = FALSE
     ),
     bslib::layout_columns(
@@ -224,14 +224,14 @@ mod_neumaticos_server <- function(id, parametros, ajuste) {
       mp <- p$modelo
       peso <- if (is.na(mp$peso_auto_piloto_kg)) CFG$peso_auto_piloto_kg else mp$peso_auto_piloto_kg
       t_opt <- if (is.na(mp$tiempo_optimo_s)) p$tiempo_base else mp$tiempo_optimo_s
-      cargas <- sort(unique(pmin(c(p$reserva_l, 25, 50, 75, 100), p$capacidad_l)))
+      cargas <- sort(unique(pmin(c(0, 25, 50, 75, 100), p$capacidad_l)))
       marcos <- lapply(cargas, function(carga) {
         stint <- seq_len(40)
         data.frame(
           vueltas_stint = stint,
           tiempo_s = tiempo_vuelta_modelo(
             carga, stint, peso, mp$densidad_gasolina_kg_l, mp$exponente_peso,
-            p$reserva_l, t_opt, mp$degradacion_s_vuelta
+            tiempo_optimo_s = t_opt, degradacion_s_vuelta = mp$degradacion_s_vuelta
           ),
           carga = sprintf("%g l", carga),
           stringsAsFactors = FALSE

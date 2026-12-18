@@ -102,15 +102,17 @@ bajo SC y pérdida reducida por parar bajo SC (la ventana estratégica).
 
 **Tu plan de paradas:** ajusta el número de paradas (0-6), la vuelta de
 cada una y el repostaje de tu plan (tanque lleno, **justo por stint** —solo
-lo que necesita el siguiente stint + reserva, para llegar a cada parada y a
-meta casi en vacío— o litros manuales por parada), más la reserva mínima de
-seguridad y el tiempo extra por parada (gomas/conductor). El panel muestra
-el consumo en uso; al editar el consumo manual se desactiva la estimación
-del CSV. Se ve como fila «Personalizado» en la comparativa y como
-trayectoria blanca en el gráfico —si se queda sin gasolina, la trayectoria
-se dibuja bajo cero para ver dónde se seca, el resumen lo marca no factible
-y desaparece del gráfico de barras—; también dispara el aviso de
-desactualizado hasta recalcular la simulación.
+lo que necesita el siguiente stint + margen de seguridad, para llegar a cada
+parada y a meta casi en vacío— o litros manuales por parada), más el margen
+de seguridad y el tiempo extra por parada (gomas/conductor). El margen no es
+un depósito aparte: es el mínimo de combustible al terminar cada vuelta para
+considerarla segura (la simulación lo usa para decidir si un escenario
+«acaba»). El panel muestra el consumo en uso; al editar el consumo manual se
+desactiva la estimación del CSV. Se ve como fila «Personalizado» en la
+comparativa y como trayectoria blanca en el gráfico —si se queda sin
+gasolina, la trayectoria se dibuja bajo cero para ver dónde se seca, el
+resumen lo marca no factible y desaparece del gráfico de barras—; también
+dispara el aviso de desactualizado hasta recalcular la simulación.
 
 **Sugerencia automática:** estilo F1 Manager, el buscador prueba
 combinaciones de n.º de paradas × patrón (temprano/equilibrado/tardío) ×
@@ -125,10 +127,11 @@ sigue siendo un supuesto del código (`compuestos_predefinidos()`), no un
 dato de fabricante.
 
 **Peso y tiempo óptimo:** la vuelta se modela como
-`óptimo × (masa total / masa con reserva)^exponente + degradación × (vuelta de stint − 1)`,
-con `masa total = peso auto+piloto + litros × densidad`. Así, cargar menos
+`referencia × (masa total / masa de referencia)^exponente + degradación × (vuelta de stint − 1)`,
+con `masa total = peso auto+piloto + litros × densidad` y `masa de referencia`
+la del tanque vacío (independiente del margen de seguridad). Así, cargar menos
 combustible (stints más ligeros) se traduce en tiempo, y el gráfico de
-barras compara el tiempo total de cada estrategia. Óptimo y degradación se
+barras compara el tiempo total de cada estrategia. Referencia y degradación se
 auto-estiman de los datos si se dejan vacíos (percentil 5 en verde y
 pendiente de la regresión, respectivamente); el peso (1200 kg), la densidad
 (0.74 kg/l) y el exponente (0.3) son ajustables en el panel.

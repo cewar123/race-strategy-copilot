@@ -16,6 +16,11 @@ parametros_default <- function() {
     peso_auto_piloto_kg = 1200,
     densidad_gasolina_kg_l = 0.74,
     exponente_peso = 0.30,
+    # Combustible de referencia del modelo de peso: la "vuelta de referencia"
+    # se define con esta carga (0 = tanque vacío). NO usar la reserva: si la
+    # masa de referencia cambia con el margen de seguridad, subir el margen
+    # haría bajar los tiempos modelados (efecto contra-intuitivo).
+    combustible_referencia_l = 0,
     max_consumo_l_vuelta = 50,      # descarta consumos imposibles al estimar
 
     # Paradas y estrategia

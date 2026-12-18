@@ -23,6 +23,10 @@ El proyecto no publica versiones numeradas todavía (MVP en curso).
 - Tests de las nuevas funciones del núcleo y de los tres CSV demo.
 
 ### Corregido
+
+- La masa de referencia del modelo de peso ya no depende del margen de
+  seguridad (nuevo `combustible_referencia_l` en `CFG`): subir el margen no
+  reduce los tiempos modelados. Test nuevo que lo fija.
 - El CSV se lee como texto y se normaliza después: los identificadores como el
   n.º de coche `"03"` ya no se convierten en `3`.
 
@@ -49,6 +53,10 @@ El proyecto no publica versiones numeradas todavía (MVP en curso).
 
 ### Cambiado
 
+- «Reserva mínima (l)» pasa a llamarse **«Margen de seguridad (l)»** en la UI,
+  con ayuda explícita (no es un depósito aparte). El identificador interno
+  sigue siendo `reserva_l`. Se aclararon también las etiquetas de «vuelta de
+  referencia», «degradación por vuelta de stint», cliffs y frecuencia de SC.
 - La app monolítica (`app/app.R`, ~1200 líneas) se dividió en módulos:
   `app/app_ui.R`, `app/app_server.R`, `app/mod_plan.R`, `app/mod_estrategia.R`,
   `app/mod_neumaticos.R`, `app/mod_informe.R` y `app/helpers.R`.

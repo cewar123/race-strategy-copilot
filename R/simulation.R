@@ -201,8 +201,10 @@ simular_escenario_mc <- function(n_paradas = 1, vueltas_totales, capacidad_l,
 
     tiempo_vueltas_sim <- sum(tiempo_vuelta_modelo(
       pmax(niveles[seq_len(vueltas_totales)], 0), vueltas_stint_plan, peso_eff,
-      densidad_gasolina_kg_l, exp_eff, reserva_l,
-      t_opt_eff, deg_v, offset_v, cliff_v, salto_v, deg_cliff_v
+      densidad_gasolina_kg_l, exp_eff,
+      tiempo_optimo_s = t_opt_eff, degradacion_s_vuelta = deg_v,
+      offset_compuesto_s = offset_v, vuelta_cliff = cliff_v,
+      salto_cliff_s = salto_v, degradacion_cliff_s_vuelta = deg_cliff_v
     ))
     tiempo_total_s[sim] <- tiempo_vueltas_sim + perdida_paradas +
       vueltas_sc_total[sim] * sc_penalizacion_s_por_vuelta
