@@ -5,8 +5,10 @@ de una carrera y devuelve un plan de paradas/combustible, riesgo estimado por
 simulación de escenarios, curva de degradación de neumáticos e informe PDF. Funciona con
 **solo tiempos de vuelta**; los sensores son opcionales.
 
-> Estado: MVP semana 1-2 (ver `MVP-BRIEF.md`). Tests del núcleo y de integración
-> de la app en verde, CI en `.github/workflows/ci.yml`. Vídeo de 2 minutos: pendiente.
+> Estado: v0.2.0 (`racestrategy` + Shiny modular). Tests del núcleo y de
+> integración de la app en verde en CI (`.github/workflows/ci.yml`).
+> **Manual de usuario:** [docs/manual-de-usuario.pdf](docs/manual-de-usuario.pdf)
+> (instalación, estructura CSV/XLSX y guía de uso paso a paso).
 > Cambios recientes en `CHANGELOG.md` y decisiones de arquitectura en
 > `docs/decisiones.md`.
 

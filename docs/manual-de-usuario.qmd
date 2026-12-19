@@ -1,0 +1,248 @@
+---
+title: "Manual de Usuario"
+subtitle: "Race Strategy & Tyre Copilot (v0.2.0)"
+author: "Race Strategy & Tyre Copilot — Código abierto"
+date: today
+lang: es
+format:
+  pdf:
+    toc: true
+    toc-title: "Contenido"
+    number-sections: true
+    colorlinks: true
+    linkcolor: "orange!80!black"
+    urlcolor: "blue!70!black"
+    geometry:
+      - margin=2cm
+    documentclass: scrartcl
+    fontsize: 10.5pt
+---
+
+\newpage
+
+# Introducción
+
+**Race Strategy & Tyre Copilot** es una aplicación gratuita y de código abierto (R + Shiny) diseñada para ayudar a equipos de competición, ingenieros de pista, pilotos y *simracers* a planificar y analizar carreras usando **únicamente tiempos de vuelta**. Cualquier columna adicional (combustible, compuesto de neumático, temperatura, banderas, piloto) enriquece el análisis, pero **no es obligatoria**.
+
+Con la aplicación puedes:
+
+- Construir y validar un plan de paradas y repostaje (lleno, justo por tramo o litros manuales), incluyendo salida con menos combustible.
+- Simular el riesgo real de cada estrategia ante variabilidad de consumo y salidas de *Safety Car* (Monte Carlo).
+- Modelar duelos en pista contra un coche rival (aire sucio, bloqueo, *undercut/overcut* y cálculo del ritmo extra necesario para remontar).
+- Medir el desgaste real de tus neumáticos por compuesto, separando el efecto del peso de la gasolina.
+- Comparar varios coches o pilotos de una misma carrera.
+- Descargar un informe post-carrera en **HTML instantáneo** (sin instalar nada extra) o **PDF** (Quarto).
+
+> **Repositorio oficial:** <https://github.com/cewar123/race-strategy-copilot>
+
+---
+
+# Requisitos e instalación
+
+## Opción A — Instalación local en Windows (recomendada)
+
+### 1. Instalar requisitos básicos
+- **R 4.4 o superior** (probado en R 4.6.2): <https://cran.r-project.org/>  
+  O mediante PowerShell (`winget`):
+  ```powershell
+  winget install --id RProject.R --exact
+  ```
+- **Git** (opcional, para clonar y actualizar el repositorio): <https://git-scm.com/>
+- **Solo si quieres exportar informes en PDF:**
+  - **Quarto**: <https://quarto.org/>
+  - **TinyTeX / LaTeX** (una vez instalado Quarto):
+    ```powershell
+    quarto install tinytex
+    ```
+  *(La exportación en **HTML** funciona sin Quarto ni LaTeX).*
+
+### 2. Descargar el proyecto
+```powershell
+git clone https://github.com/cewar123/race-strategy-copilot.git
+cd race-strategy-copilot
+```
+
+### 3. Instalar los paquetes de R
+Desde la **raíz del repositorio** (nunca desde `app/`), abre PowerShell y ejecuta:
+
+```powershell
+# Si PowerShell no reconoce Rscript, añádelo a la sesión:
+$env:PATH = "C:\Program Files\R\R-4.6.2\bin;" + $env:PATH
+
+# Instalar dependencias principales de la app y lectura de Excel
+Rscript -e "install.packages(c('shiny','bslib','plotly','fontawesome','readxl','callr','testthat'), repos='https://cloud.r-project.org')"
+```
+
+*(Opcional: si deseas reproducir el entorno exacto con `renv`, ejecuta `Rscript -e "renv::restore()"` con conexión a internet).*
+
+### 4. Iniciar la aplicación
+En PowerShell, dentro de la carpeta del proyecto:
+
+```powershell
+.\correr-app.ps1
+```
+
+El script `correr-app.ps1` detecta `Rscript`, selecciona automáticamente la librería local si existe, evita errores de `renv` en Windows y abre la aplicación en tu navegador. Para detenerla, pulsa **`Ctrl + C`** en la terminal.
+
+*(En Linux/macOS puedes iniciarla con `Rscript -e "shiny::runApp('app', launch.browser = TRUE)"`).*
+
+## Opción B — Ejecución con Docker (sin instalar R)
+
+El repositorio incluye `Dockerfile` y `.dockerignore` listos para ejecutarse localmente o en servicios gratuitos en la nube (por ejemplo, Hugging Face Spaces o Render):
+
+```powershell
+docker build -t race-strategy-copilot .
+docker run -p 7860:7860 race-strategy-copilot
+```
+
+Luego abre <http://localhost:7860> en el navegador.
+
+---
+
+# Estructura de los datos (CSV y Excel `.xlsx`/`.xls`)
+
+La aplicación acepta archivos **`.csv`**, **`.txt`**, **`.xlsx`** y **`.xls`**. Puedes descargar la plantilla lista para editar desde la propia app (botón **«Descargar plantilla CSV»**) o usar `data/templates/laps_template.csv`.
+
+> **Regla mínima:** tu archivo funciona aunque solo tenga **2 columnas**: `vuelta` y `tiempo_vuelta_s`.
+
+## Columnas obligatorias
+
+| Columna | Tipo | Descripción | Ejemplo |
+|---|---|---|---|
+| `vuelta` | Entero ($\ge 1$) | Número de vuelta secuencial (sin duplicados por coche/carrera). | `1`, `2`, `3` |
+| `tiempo_vuelta_s` | Tiempo o número ($> 0$) | Tiempo de la vuelta en segundos o en formato cronómetro. | `94.250` o `1:34.250` |
+
+## Columnas opcionales (recomendadas)
+
+Si incluyes estas columnas, la aplicación habilita automáticamente más análisis:
+
+| Columna | Tipo | Qué desbloquea en la app | Ejemplo |
+|---|---|---|---|
+| `carrera_id` | Texto | Separar varias carreras o sesiones en un mismo archivo. Si falta, se usa `"carrera-1"`. | `fecha-01-cva` |
+| `coche` | Texto | Selector de coche, **Comparador** y elección de rival real en **Carrera**. Si falta, se usa `"01"`. | `"07"`, `"21"` |
+| `piloto` | Texto | Etiquetar qué piloto corrió cada tramo en el Comparador. | `Ana`, `Luis` |
+| `tiempo_acumulado_s` | Tiempo o número | Tiempo total acumulado. Si falta o trae vacíos, se calcula automáticamente. | `188.860` |
+| `combustible_l` | Decimal | Litros al **inicio** de cada vuelta. Habilita estimación automática del gasto y descuento físico del peso en neumáticos. | `100.0`, `98.2` |
+| `tipo_neumatico` | Texto | Separa tramos (*stints*) y ajusta la curva de desgaste **por compuesto**. | `blando`, `medio`, `duro` |
+| `temperatura_pista` | Decimal | Añade la temperatura del asfalto (°C) a la regresión de desgaste. | `28.5` |
+| `presion_neumatico` | Decimal | Registro de presión media de referencia (bar). | `1.45` |
+| `flag` | Texto | Excluye vueltas bajo *Safety Car*, bandera roja/amarilla o boxes del desgaste y consumo. | `green`, `SC`, `pit` |
+| `posicion` | Entero | Posición en pista al completar la vuelta. | `5` |
+| `notas` | Texto | Comentarios libres del ingeniero o piloto. | `Salida` |
+
+## Ejemplo mínimo (solo 2 columnas)
+
+```csv
+vuelta,tiempo_vuelta_s
+1,1:34.250
+2,1:34.610
+3,1:34.880
+4,1:35.120
+```
+
+## Ejemplo completo (`laps_template.csv`)
+
+```csv
+carrera_id,coche,piloto,vuelta,tiempo_vuelta_s,tiempo_acumulado_s,combustible_l,tipo_neumatico,presion_neumatico,temperatura_pista,flag,posicion,notas
+ejemplo-01,07,Piloto 1,1,1:34.250,94.250,100.0,medio,1.45,28.5,green,5,Salida
+ejemplo-01,07,Piloto 1,2,94.610,188.860,98.2,medio,1.46,28.6,green,5,Ejemplo en segundos
+```
+
+## Formatos y particularidades que la app tolera automáticamente
+
+- **Encabezados en inglés o variantes:** no hace falta renombrar columnas manualmente. Se comparan en minúsculas, sin tildes y con `_` en lugar de espacios:
+  - `carrera_id`: `race`, `race_id`, `session`, `session_id`, `carrera`
+  - `coche`: `car`, `car_number`, `car_no`, `numero_coche`, `number`
+  - `piloto`: `driver`, `driver_name`, `driver_id`
+  - `vuelta`: `lap`, `lap_number`, `lap_no`, `lapnumber`, `n_lap`
+  - `tiempo_vuelta_s`: `lap_time`, `lap_time_s`, `laptime`, `time`, `tiempo_vuelta`
+  - `tiempo_acumulado_s`: `elapsed`, `elapsed_s`, `tiempo_acumulado`, `total_time`
+  - `combustible_l`: `fuel`, `fuel_l`, `combustible`, `fuel_level`
+  - `tipo_neumatico`: `tyre`, `tire`, `compound`, `tyre_compound`, `neumatico`
+  - `presion_neumatico`: `pressure`, `tyre_pressure`, `tire_pressure`, `presion`
+  - `temperatura_pista`: `track_temp`, `track_temperature`, `temp_pista`, `temperatura`
+  - `flag`: `track_flag`, `bandera`, `status`
+  - `posicion`: `position`, `pos`
+  - `notas`: `notes`, `note`, `comment`, `comentario`
+- **Formatos de tiempo:** segundos (`94.250` o `94,250`), minutos (`1:34.250` o `01:34,250`), horas (`0:01:34.250`) y **milisegundos** (si la mediana supera 3600 s por vuelta, se convierte automáticamente dividiendo entre 1000).
+- **Separadores y codificación:** detecta `,`, `;` (típico de Excel en español) y tabuladores `\t`; limpia el BOM de UTF-8 (`\ufeff`) y lee archivos Latin-1.
+- **Números de coche con cero inicial:** `"03"` o `"07"` se preservan como texto (no se convierten en `3` ni `7`).
+- **Banderas reconocidas como no verdes (excluidas de medias, consumo y desgaste):** `sc`, `vsc`, `fcy`, `red`, `yellow`, `safety car`, `virtual sc`, `full course yellow`, y las de parada en boxes: `pit`, `box`, `in`, `out`, `inlap`, `outlap`, `pit_in`, `pit_out`, `pitlane`, `pit lane`, `pit stop`.
+- **Detección automática de paradas sin sensores:** si no hay columna `flag`, las vueltas anormalmente lentas (por encima de la mediana más `max(8 s, 5 × MAD)`) se marcan automáticamente como vueltas de boxes y sirven para separar los tramos (*stints*).
+
+## Errores que la app rechaza (y cómo corregirlos)
+
+| Mensaje de error | Causa | Solución |
+|---|---|---|
+| *Faltan columnas obligatorias* | No encuentra `vuelta` o `tiempo_vuelta_s` (ni sus alias). | Verifica los encabezados de la fila 1. |
+| *Hay filas sin 'vuelta' o sin 'tiempo_vuelta_s' válido* | Filas vacías, texto no numérico o formato de tiempo inválido. | Borra filas de totales/resumen al final de la hoja. |
+| *Hay vueltas con número < 1* | Existe la vuelta `0` (ej. formación) o valores negativos. | Empieza la numeración en `1`. |
+| *Hay tiempos de vuelta <= 0* | Vuelta corrupta o incompleta con tiempo cero/negativo. | Elimina o corrige esa fila. |
+| *Hay vueltas duplicadas* | Dos filas con el mismo `(carrera_id, coche, vuelta)`. | Asegúrate de diferenciar coches en `coche` o elimina duplicados. |
+| *El archivo CSV está vacío* | Archivo sin datos. | Exporta al menos encabezado + filas. |
+| *Para leer Excel instala 'readxl'* | Subiste `.xlsx`/`.xls` sin el paquete `readxl`. | Instala `readxl` o exporta el archivo como CSV UTF-8. |
+
+> **Consejo para Excel (`.xlsx`):** coloca los encabezados en la **fila 1** de la **primera hoja**, sin celdas combinadas ni filas de título arriba.
+
+---
+
+# Guía de uso paso a paso
+
+## Panel izquierdo: «Configura tu carrera»
+
+El panel lateral está organizado en **6 pasos numerados**:
+
+1. **1 · Tus datos:** sube tu CSV/XLSX o prueba con cualquiera de las 3 carreras de ejemplo sintéticas incluidas (`Sprint` con blando/medio/duro, `Resistencia` con 2 pilotos y `Duelo` con 2 coches). Al subir tu propio archivo, el selector de ejemplos se oculta automáticamente y aparece un botón para volver a ellos.
+2. **2 · Tipo de coche:** opcionalmente carga valores típicos de partida (`GT3`, `TCR / Turismos`, `Monoplaza` o `Simracing`).
+3. **3 · La carrera y el coche:** define vueltas totales, tamaño del tanque, **litros al salir** (útil para carreras sprint con tanque parcial) y gasto por vuelta. Si tu CSV tiene columna `combustible_l`, la app estima el consumo automáticamente (en verde) hasta que edites el campo manual.
+4. **4 · Tu plan de paradas:** elige cuántas veces parar (0 a 6), cuánto cargar en cada parada (**Lleno hasta arriba**, **Solo la necesaria** o **Yo elijo los litros**), la vuelta exacta de cada parada, el neumático de cada tramo, el tiempo perdido en boxes y la **gasolina mínima de seguridad**. El resumen inferior te indica al instante si te alcanza la gasolina (`✔`) o no (`✖`).
+5. **5 · Safety Car (coche de seguridad):** configura la frecuencia media (*1 SC cada N vueltas*). En **«Avanzado · Safety Car»** puedes ajustar duración media, penalización por vuelta, consumo reducido y pérdida de tiempo al parar bajo SC.
+6. **6 · Precisión del cálculo:** elige 500 (rápido), 1000 (recomendado) o 3000 simulaciones por estrategia.
+
+Al final del panel izquierdo dispones además de:
+- **¿Cómo se usa?** (resumen rápido y glosario de términos).
+- **Guardar o recuperar mi configuración** (exporta/importa todos los parámetros y tu plan en un archivo `.rds`).
+
+---
+
+## Las 5 pestañas de la aplicación
+
+### 1. Estrategia
+- **Botón «Recalcular simulación»:** los gráficos deterministas de combustible se actualizan solos al editar parámetros; la simulación Monte Carlo solo corre cuando pulsas este botón (un aviso amarillo te recuerda si cambiaste algo después de la última simulación).
+- **Indicadores (KPIs):** mejor plan factible, probabilidad de acabar (con intervalo de confianza del 95 %), riesgo de quedarse sin gasolina y tiempo total estimado (mediana y P90).
+- **Gasolina restante vuelta a vuelta:** compara los escenarios equilibrados de 1, 2 y 3 paradas contra tu plan (`Personalizado`, línea blanca). Si un plan baja del mínimo, verás dónde se seca.
+- **Tiempo total por estrategia (sin Safety Car):** barras apiladas separando tiempo en pista (peso + desgaste) y tiempo perdido en boxes.
+- **Estrategia recomendada según tus datos:** evalúa combinaciones de paradas, momentos de entrada (incluyendo los puntos de caída del neumático), carga de gasolina y compuestos mixtos. Pulsa **«Aplicar la mejor estrategia a mi plan»** para cargarla y editarla.
+- **Comparativa de estrategias:** tabla detallada con botones para exportar la comparativa o la trayectoria de tu plan a CSV.
+
+### 2. Carrera (duelos y adelantamientos)
+- **Cargar rival desde el CSV:** cuando tu archivo incluye más de un coche, puedes elegir directamente a un rival real y la app rellena su ritmo y variabilidad automáticamente.
+- **Ajustes del duelo:** ventaja inicial del rival, tiempo por vuelta, variación de ritmo, paradas, ventaja necesaria para adelantar, pérdida por aire sucio y facilidad de adelantamiento de la pista (`0.3` urbano hasta `1.0` pista rápida).
+- **Distancia al rival por vuelta:** muestra la evolución real (sin recorte artificial) con línea de **Diferencia típica (mediana)** y banda de **Rango probable (80 %)**. La línea verde discontinua en `0 s` marca el adelantamiento.
+- **Probabilidad de adelantar según tu ventaja:** curva logística de sensibilidad marcando tu ventaja actual aproximada.
+- **¿Cuánto más rápido necesito ir?:** indica tu posición actual, posición objetivo y confianza deseada (%) para calcular cuántas décimas por vuelta te faltan para remontar.
+
+### 3. Neumáticos
+- **Tarjeta «Ajustes de neumáticos»:** ubicada arriba de la pestaña y sincronizada con el panel izquierdo y Estrategia:
+  - Deslizador **«Pérdida para avisar de caída (s)»** (actualiza al instante el KPI, la línea verde del gráfico y la recomendación).
+  - Edición rápida de desgaste manual, mejor vuelta posible, diferencias de ritmo blando vs. media/duro y vuelta de caída (*cliff*) de cada compuesto.
+  - Botones **«Aplicar cambios a Estrategia»** y **«Volver a automático (mis datos)»**.
+- **Gráficos y tablas:** tiempos vuelta a vuelta (con Safety Car sombreado en amarillo), resumen por tramo, curva de degradación por compuesto (vueltas limpias sin boxes ni SC, con el peso del combustible ya descontado para evitar sesgos) y gráfico **«Cómo afectan el peso de la gasolina y el desgaste de gomas»** (leyenda ordenada de tanque lleno a vacío).
+- **Detalles del cálculo y desgaste por neumático:** tabla traducida a lenguaje claro con tres columnas (`Factor`, `Valor (s)` y `Qué significa`) más un resumen independiente por compuesto (`Desgaste` y `Ajuste R²`).
+
+### 4. Comparador
+- Compara **todos** los coches y pilotos del archivo cargado (ignorando el filtro de coche único del panel lateral).
+- Incluye tabla de ritmo y consistencia (% de vueltas dentro de `+1 s` de la mejor), diagrama de caja filtrado a vueltas limpias (sin SC ni boxes) y tabla de tramos por coche.
+
+### 5. Informe
+- Muestra el resumen ejecutivo de la carrera cargada.
+- **Informe rápido en HTML:** descarga instantánea de un archivo HTML autocontenido con tablas y gráficos incrustados (incluye tu plan personalizado y el resumen del duelo). No requiere Quarto ni LaTeX.
+- **Informe en PDF (Quarto):** se genera en segundo plano (sin bloquear la interfaz) y muestra un botón de descarga al terminar. Requiere tener Quarto y TinyTeX instalados.
+
+---
+
+# Buenas prácticas y privacidad
+
+- **Datos sintéticos incluidos:** los tres archivos de `data/demo/` están generados por script (`data/demo/generar_datos_sinteticos.R`) y no pertenecen a ningún equipo real.
+- **Datos de equipos reales:** nunca subas tiempos ni información privada de un equipo a repositorios públicos. Acuerda confidencialidad por escrito antes de recibir datos y publica únicamente el método, nunca sus archivos.
+- **Verificación de instalación:** puedes comprobar en cualquier momento que todo funciona ejecutando `Rscript tests/testthat.R` desde la raíz del repositorio (debe finalizar con `0 FAIL`).
